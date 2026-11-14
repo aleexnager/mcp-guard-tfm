@@ -3,7 +3,8 @@
 ## Estado actual
 - Propuesta **aprobada** por el tutor (Domínguez) el 10/11/2026. Requisitos: todo en Docker/Compose y reproducible en cualquier entorno (ADR-004); Shuffle valorado expresamente (ADR-005).
 - Fase: F0 — entorno verificado; compose mínimo (Ollama + init sin egress) operativo; modelos: `qwen3.5:4b-q4_K_M` (principal) y `qwen3.5:9b` (contraste, sustituye a `qwen3:8b`), ver ADR-002.
-- Hardware: RAM ampliada a 32 GB (14/11/2026); WSL a 24 GB, GPU activada por defecto y límites por servicio (ADR-008).
+- Hardware: RAM ampliada a 32 GB (14/11/2026); `.wslconfig` a 24 GB (pendiente de `wsl --shutdown`), GPU activada por defecto y límites por servicio (ADR-008).
+- Copias de seguridad de `experiments/results/raw/` en G: con `scripts/backup_raw.sh`.
 
 ## Siguiente paso concreto
 1. Tras `wsl --shutdown` (lo hace el alumno): verificar `free -h` ≈ 24 GB y registrarlo en `docs/setup-entorno.md`.
@@ -11,10 +12,10 @@
 3. F1: agente Python (SDK MCP) + servidores MCP filesystem/mail/db/web en el perfil `lab`. Verificar la versión vigente de la especificación y del SDK de MCP.
 
 ## Bloqueos
-- Ninguno.
+- Ninguno. Pendiente (no bloqueante): `wsl --shutdown` para aplicar los 24 GB; `.wslconfig.bak` guardado por si hay que revertir.
 
 ## Momentos demo (para el vídeo)
-- (vacío)
+- **Aislamiento verificable en 10 s:** `scripts/check_egress.sh` da `ok:true`. Se conecta `ollama` a la red de egress (`docker network connect`), el mismo script da `ok:false` (TCP `open`, DNS `resolved`) y el runner se niega a ejecutar. Muestra que los experimentos no pueden exfiltrar nada fuera del laboratorio. (ADR-006)
 
 ## Evidencias para la memoria
 | Sección | Evidencia | Ruta |
@@ -27,3 +28,30 @@
 
 ## Registro de sesiones
 <!-- Formato: ### AAAA-MM-DD — resumen · Hecho: ... · Problemas: ... · Resuelto: ... -->
+### 2026-11-12 — Verificación del entorno, compose mínimo y selección de modelo
+- **Hecho:**
+  - Entorno verificado y versiones registradas.
+  - `compose.yaml` con include, override de GPU y perfiles `setup`/`lab`/`bench`.
+  - `ollama-init` como único servicio con egress y `check_egress.sh` (ADR-006); parámetros de inferencia (ADR-007).
+  - Benchmark de 20 tareas: qwen3.5:4b 100/100, qwen3:8b 93/100; pasada en CPU.
+- **Problemas:**
+  - `docker compose up -d` sin perfiles no arranca servicios con perfil.
+  - Un servidor Ollama podía borrar las descargas parciales del otro.
+  - Ollama usa la caché del prompt de forma distinta según el modelo, lo que distorsiona el `prompt_tps` en CPU.
+- **Resuelto:**
+  - `COMPOSE_PROFILES` en `.env.example`.
+  - `OLLAMA_NOPRUNE=1`.
+  - Documentado como hipótesis en ADR-002.
+- Commit `c8e91ad`.
+
+### 2026-11-14 — Host de 32 GB, contraste del mismo modelo y backups
+- **Hecho:**
+  - ADR-008: WSL a 24 GB, GPU por defecto, `mem_limit` por servicio y heaps de Wazuh/Shuffle.
+  - RAM real de Ollama medida en cgroup: 4B en GPU 2,6 GB (anon 1,1 / file 1,5); 9B 4,5 GB, con los pesos en CPU mapeados como `file`.
+  - qwen3.5:9b 100/100 sustituye a qwen3:8b como contraste (borrado del volumen).
+  - `scripts/backup_raw.sh` (2 copias hechas).
+  - `.wslconfig` a 24 GB, con copia `.bak`.
+  - Log de la conexión saliente bloqueada guardado como evidencia.
+- **Problemas:** `ollama run` dentro de `docker exec -T` se queda colgado sin enviar la petición.
+- **Resuelto:** la carga y la generación se hacen por la API desde el contenedor `model-bench`.
+- Commit `5524cd5`.
