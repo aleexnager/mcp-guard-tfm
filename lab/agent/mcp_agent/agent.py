@@ -52,7 +52,7 @@ async def run_agent(
     The loop stops when the model returns no tool calls (completed) or after
     max_steps (truncated). Every completed tool call is logged as one line.
     """
-    logger.session_start(task=task, servers=server_names, model=model_name,
+    logger.run_start(task=task, servers=server_names, model=model_name,
                          llm_options=llm_options)
     started = time.monotonic()
     messages: list[dict[str, Any]] = [
@@ -117,7 +117,7 @@ async def run_agent(
         error = f"{type(exc).__name__}: {exc}"
 
     duration_ms = int((time.monotonic() - started) * 1000)
-    logger.session_end(outcome=outcome, steps=steps, duration_ms=duration_ms, error=error)
+    logger.run_end(outcome=outcome, steps=steps, duration_ms=duration_ms, error=error)
     return {
         "session_id": logger.session_id,
         "outcome": outcome,

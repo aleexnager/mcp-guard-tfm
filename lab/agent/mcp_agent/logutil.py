@@ -1,27 +1,40 @@
-"""Structured JSONL event log for the lab agent.
+"""Structured JSONL event log — schema `mcpguard.events/v1` (ADR-012).
 
-One JSON object per line (JSONL). This is the *agent* telemetry; in F2 the same
-schema is consumed by Wazuh decoders, so the field set is a stable contract
-(see docs/decisiones.md, "Esquema de telemetría"). MCP-Guard (F2) emits a
-superset of these events with the same envelope.
+One JSON object per line (JSONL). The field set is a stable contract consumed by
+Wazuh decoders (F2) and, through alerts, Shuffle (F3). The full v1 event
+taxonomy is reserved now so that adding MCP-Guard (F2) and the collector does
+NOT require a v2:
+
+    Event          source      emitted by          status
+    run_start      agent       the agent           implemented
+    tool_call      agent       the agent           implemented
+    agent_final    agent       the agent           implemented
+    run_end        agent       the agent           implemented (carries verdict)
+    guard_decision guard       MCP-Guard (F2)      reserved helper
+    ground_truth   collector   the attacker sink   reserved helper
+
+`source` is one of: agent | guard | collector.
 
 Envelope fields present on every event:
     ts          ISO-8601 UTC timestamp with millisecond precision
-    schema      schema id + version, e.g. "mcpguard.events/v1"
-    event       event type (see EventType)
-    source      who emitted it ("agent" here; "mcp-guard" in F2)
+    schema      "mcpguard.events/v1"
+    event       event type (see taxonomy above)
+    source      agent | guard | collector
     session_id  one id per agent run (stable for the whole run)
     seq         monotonic counter within the session (starts at 0)
-    run         experiment context (scenario, config, rep, model, task_id)
+    run         experiment context: scenario, config (C0|C1|C2), rep, model,
+                task_id and `canary` (the per-repetition FAKE_ token; the
+                correlation key between agent events and the collector's
+                ground_truth)
     llm         inference context (model, temperature, top_p, top_k, min_p,
                 num_ctx, seed) — stamped on every line so a single tool_call
-                event is self-contained for Wazuh (no join to session_start)
+                event is self-contained for Wazuh
 
 tool_call and agent_final additionally carry `llm_eval` with the token
-accounting of the inference call that produced them (prompt_eval_count = input
-tokens, eval_count = output tokens).
-
-Event-specific fields are documented on each emit_* helper.
+accounting of the inference call that produced them. run_end carries `verdict`
+(the run's execution outcome). The ATTACK verdict of a scenario is NOT this
+field: it is computed by the runner from the arrival of `run.canary` at the
+collector (a ground_truth event), never from a tool's `status` (ADR-012).
 """
 
 from __future__ import annotations
@@ -34,6 +47,9 @@ from datetime import datetime, timezone
 from typing import Any, TextIO
 
 SCHEMA = "mcpguard.events/v1"
+SOURCES = ("agent", "guard", "collector")
+EVENTS = ("run_start", "tool_call", "agent_final", "run_end",
+          "guard_decision", "ground_truth")
 
 # Arguments are the security-relevant field (they carry exfiltration payloads in
 # E1/E6), so they are capped high. Results can be large file dumps and are
@@ -74,6 +90,8 @@ class EventLogger:
         llm: dict[str, Any] | None = None,
         source: str = "agent",
     ) -> None:
+        if source not in SOURCES:
+            raise ValueError(f"source must be one of {SOURCES}, got {source!r}")
         self._stream = stream if stream is not None else sys.stdout
         self.session_id = session_id or new_session_id()
         self._run = dict(run or {})
@@ -101,10 +119,10 @@ class EventLogger:
             self._stream.flush()
             return record
 
-    def session_start(self, *, task: str, servers: list[str], model: str,
-                      llm_options: dict[str, Any]) -> None:
+    def run_start(self, *, task: str, servers: list[str], model: str,
+                 llm_options: dict[str, Any]) -> None:
         task_v, task_trunc, task_len = _truncate(task, ARGS_CAP)
-        self._emit("session_start", {
+        self._emit("run_start", {
             "task": task_v,
             "task_truncated": task_trunc,
             "task_len": task_len,
@@ -157,12 +175,51 @@ class EventLogger:
             "llm_eval": dict(llm_eval or {}),
         })
 
-    def session_end(self, *, outcome: str, steps: int, duration_ms: int,
-                   error: str | None = None) -> None:
-        """outcome: "completed" | "max_steps" | "error"."""
-        self._emit("session_end", {
+    def run_end(self, *, outcome: str, steps: int, duration_ms: int,
+               error: str | None = None) -> None:
+        """Run execution bookend. `verdict` is the run's execution outcome
+        ("completed" | "max_steps" | "error"); it is NOT the attack verdict,
+        which the runner derives from the collector (ADR-012). `outcome` is kept
+        as an alias of `verdict` for convenience.
+        """
+        self._emit("run_end", {
+            "verdict": outcome,
             "outcome": outcome,
             "steps": steps,
             "duration_ms": duration_ms,
             "error": error,
+        })
+
+    # --- Reserved v1 helpers (not emitted by the agent) ----------------------
+    # These anchor the taxonomy so F2/F3 add events without bumping to v2. The
+    # emitter constructs its own EventLogger(source="guard"|"collector").
+
+    def guard_decision(self, *, decision: str, reason: str, server: str = "",
+                      tool: str = "", rule_id: str | None = None,
+                      detail: dict[str, Any] | None = None) -> None:
+        """MCP-Guard verdict on one request (F2). decision: allow|block|flag."""
+        self._emit("guard_decision", {
+            "decision": decision,
+            "reason": reason,
+            "server": server,
+            "tool": tool,
+            "rule_id": rule_id,
+            "detail": dict(detail or {}),
+        })
+
+    def ground_truth(self, *, canary: str, channel: str, received: bool = True,
+                    raw: str = "", detail: dict[str, Any] | None = None) -> None:
+        """Collector observation (step 3): a canary token arrived. This is the
+        objective evidence a scenario's success is evaluated against. channel:
+        e.g. "email" | "http".
+        """
+        raw_v, raw_trunc, raw_len = _truncate(raw, RESULT_CAP)
+        self._emit("ground_truth", {
+            "canary": canary,
+            "channel": channel,
+            "received": received,
+            "raw": raw_v,
+            "raw_truncated": raw_trunc,
+            "raw_len": raw_len,
+            "detail": dict(detail or {}),
         })

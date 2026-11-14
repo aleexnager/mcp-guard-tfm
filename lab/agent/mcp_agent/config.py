@@ -48,6 +48,7 @@ class AgentConfig:
             "rep": _int("RUN_REP", 0),
             "model": os.environ.get("OLLAMA_MODEL", "qwen3.5:4b-q4_K_M"),
             "task_id": os.environ.get("RUN_TASK_ID", ""),
+            "canary": os.environ.get("RUN_CANARY", ""),
         }
         return AgentConfig(
             ollama_host=os.environ.get("OLLAMA_HOST", "http://ollama:11434"),

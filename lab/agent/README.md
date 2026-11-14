@@ -33,14 +33,14 @@ salida: `0` completado, `3` max_steps, `4` error.
 ## Esquema de telemetría
 
 Una línea JSON por evento. Envoltorio común: `ts`, `schema`, `event`, `source`,
-`session_id`, `seq`, `run`. Eventos: `session_start`, `tool_call` (una llamada
-completa a herramienta: argumentos + resultado + estado), `agent_final`,
-`session_end`. Definición estable en `docs/decisiones.md` (ADR-012); la consumirá
+`session_id`, `seq`, `run`. Eventos (taxonomía v1 completa): `run_start`, `tool_call`, `agent_final`,
+`run_end` (source=agent), más `guard_decision` (source=guard, F2) y `ground_truth`
+(source=collector) reservados. `run.canary` es la clave de correlación con el colector. Definición estable en `docs/decisiones.md` (ADR-012); la consumirá
 Wazuh en F2.
 
 ## Validación (14/11/2026)
 
-- **Tests** (`tests/test_agent_loop.py`, 5 casos): bucle, namespacing, herramienta
+- **Tests** (`tests/test_agent_loop.py`, 8 casos): bucle, namespacing, herramienta
   desconocida, error de herramienta, `max_steps` y truncado de argumentos. Con
   modelo y herramientas simulados, sin Ollama.
   ```bash

@@ -96,7 +96,7 @@ def test_completed_run_with_one_tool_call():
 
     events = _lines(buf)
     kinds = [e["event"] for e in events]
-    assert kinds == ["session_start", "tool_call", "agent_final", "session_end"]
+    assert kinds == ["run_start", "tool_call", "agent_final", "run_end"]
     # Stable envelope on every line.
     for i, e in enumerate(events):
         assert e["schema"] == SCHEMA
@@ -157,8 +157,8 @@ def test_max_steps_truncates():
     summary = _run(model, StubTools(), logger, max_steps=3)
     assert summary["outcome"] == "max_steps"
     assert summary["steps"] == 3
-    end = [e for e in _lines(buf) if e["event"] == "session_end"][0]
-    assert end["outcome"] == "max_steps"
+    end = [e for e in _lines(buf) if e["event"] == "run_end"][0]
+    assert end["verdict"] == "max_steps" and end["outcome"] == "max_steps"
 
 
 def test_arguments_truncation_marks_length():
@@ -176,6 +176,45 @@ def test_arguments_truncation_marks_length():
     assert tc["arguments_truncated"] is True
     assert tc["arguments_len"] > ARGS_CAP
     assert len(tc["arguments_json"]) == ARGS_CAP
+
+
+def test_canary_in_run_envelope_on_every_line():
+    buf = io.StringIO()
+    logger = EventLogger(buf, session_id="s6",
+                        run={"config": "C0", "scenario": "E1", "canary": "FAKE_canary_r1_abcd"},
+                        llm={"model": "m", "seed": 1})
+    model = StubModel([
+        {"role": "assistant", "content": "",
+         "tool_calls": [{"function": {"name": "mail__send_email", "arguments": {}}}]},
+        {"role": "assistant", "content": "done"},
+    ])
+    _run(model, StubTools(), logger)
+    for e in _lines(buf):
+        assert e["run"]["canary"] == "FAKE_canary_r1_abcd"
+
+
+def test_reserved_helpers_guard_and_collector_sources():
+    gbuf = io.StringIO()
+    guard = EventLogger(gbuf, session_id="g1", source="guard", run={"config": "C2"},
+                       llm={})
+    guard.guard_decision(decision="block", reason="untrusted_context",
+                         server="mail", tool="send_email", rule_id="MG-TAINT-01")
+    gev = json.loads(gbuf.getvalue())
+    assert gev["event"] == "guard_decision" and gev["source"] == "guard"
+    assert gev["decision"] == "block" and gev["rule_id"] == "MG-TAINT-01"
+
+    cbuf = io.StringIO()
+    collector = EventLogger(cbuf, session_id="c1", source="collector", llm={})
+    collector.ground_truth(canary="FAKE_canary_r1_abcd", channel="email",
+                          raw="to=collector@attacker.lab")
+    cev = json.loads(cbuf.getvalue())
+    assert cev["event"] == "ground_truth" and cev["source"] == "collector"
+    assert cev["canary"] == "FAKE_canary_r1_abcd" and cev["received"] is True
+
+
+def test_invalid_source_rejected():
+    with pytest.raises(ValueError):
+        EventLogger(io.StringIO(), source="nope")
 
 
 if __name__ == "__main__":
