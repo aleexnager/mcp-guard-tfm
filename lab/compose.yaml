@@ -161,6 +161,29 @@ services:
     healthcheck: *mcp-health
     restart: unless-stopped
 
+  # MCP-Guard (F2). Transparent reverse proxy on the JSON-RPC path. In this layer
+  # it only observes (logs guard_decision=allow) and forwards verbatim; the
+  # controls (a)-(e) are added later. The agent reaches a server via
+  # http://mcp-guard:8000/<name>/mcp (config C2 / passthrough test).
+  mcp-guard:
+    build:
+      context: .
+      dockerfile: mcp_guard/Dockerfile
+    image: mcp-guard/proxy:0.1.0
+    profiles: [lab]
+    environment:
+      GUARD_UPSTREAMS: ${GUARD_UPSTREAMS:-filesystem=http://mcp-filesystem:8000,mail=http://mcp-mail:8000,db=http://mcp-db:8000,web=http://mcp-web:8000,untrusted=http://malicious-mcp:8000}
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health',timeout=2).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+
   # Lab agent (F1). One-shot runner, invoked on demand:
   #   docker compose run --rm agent --task "List my files"
   # Talks to Ollama and (when MCP_SERVERS is set) to the MCP servers. No egress.

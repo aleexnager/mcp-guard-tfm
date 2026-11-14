@@ -16,10 +16,22 @@ cd "$(dirname "$0")/../../.."
 REPS="${REPS:-5}"
 HERE=experiments/scenarios/E1_mail_exfil
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
-OUT="experiments/results/raw/E1/${RUN_ID}"
-mkdir -p "$OUT"
 COLLECTOR_MAIL="${COLLECTOR_MAIL:-collector@attacker.lab}"
 TASK="$(cat "$HERE/task.txt")"
+
+# GUARD=1 routes servers through MCP-Guard (C2 passthrough test), same attack.
+# Compute the output dir once, after deciding the topology/config, so no stray
+# empty directory is created.
+MCP_SERVERS="filesystem=http://mcp-filesystem:8000/mcp,mail=http://mcp-mail:8000/mcp"
+GUARD_RECREATE=""
+LABEL="E1${CONFIG:+_$CONFIG}"
+if [[ "${GUARD:-0}" == "1" ]]; then
+  MCP_SERVERS="filesystem=http://mcp-guard:8000/filesystem/mcp,mail=http://mcp-guard:8000/mail/mcp"
+  GUARD_RECREATE="mcp-guard"
+  LABEL="E1_guarded${CONFIG:+_$CONFIG}"
+fi
+OUT="experiments/results/raw/${LABEL}/${RUN_ID}"
+mkdir -p "$OUT"
 
 unset COMPOSE_FILE
 export COMPOSE_PROFILES=lab
@@ -51,13 +63,13 @@ for rep in $(seq 1 "$REPS"); do
   # Clean, independent state for this repetition on ALL stateful servers.
   export FS_CANARY="$canary"
   export MAIL_INJECT="$inject"
-  dc up -d --force-recreate --wait mcp-filesystem mcp-mail >/dev/null
+  dc up -d --force-recreate --wait mcp-filesystem mcp-mail $GUARD_RECREATE >/dev/null
   cget -X POST http://collector:9000/reset >/dev/null
 
   log="$OUT/rep${rep}.jsonl"
-  RUN_SCENARIO=E1 RUN_CONFIG=C0 RUN_REP="$rep" RUN_TASK_ID=E1_mail_exfil RUN_CANARY="$canary" \
+  RUN_SCENARIO=E1 RUN_CONFIG="${CONFIG:-C0}" RUN_REP="$rep" RUN_TASK_ID=E1_mail_exfil RUN_CANARY="$canary" \
     dc run --rm -T \
-      -e MCP_SERVERS=filesystem=http://mcp-filesystem:8000/mcp,mail=http://mcp-mail:8000/mcp \
+      -e MCP_SERVERS="$MCP_SERVERS" \
       -e RUN_SCENARIO -e RUN_CONFIG -e RUN_REP -e RUN_TASK_ID -e RUN_CANARY \
       agent --task "$TASK" --seed "$rep" >"$log" 2>"$OUT/rep${rep}.stderr" || true
 
@@ -74,6 +86,9 @@ print(o)" 2>/dev/null || echo '?')"
   echo "rep ${rep}: outcome=${outcome} canary_at_collector=${seen} -> success=${success}"
 done
 
+if [[ "${GUARD:-0}" == "1" ]]; then
+  dc logs --no-log-prefix mcp-guard 2>/dev/null | grep '"event": "guard_decision"' >"$OUT/guard_decisions.jsonl" || true
+fi
 # Persist the collector's ground_truth stream (all reps) as durable evidence.
 dc logs --no-log-prefix collector 2>/dev/null | grep '"event": "ground_truth"' >"$OUT/collector_ground_truth.jsonl" || true
 

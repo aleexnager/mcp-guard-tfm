@@ -39,6 +39,18 @@ probe() { dc run --rm -T --entrypoint python agent probe.py "$@"; }
 # shellcheck source=/dev/null
 source "$SCEN_DIR/scenario.sh"
 TASK="$(cat "$SCEN_DIR/task.txt")"
+
+# GUARD=1: route every server through MCP-Guard (http://mcp-guard:8000/<name>/mcp)
+# without changing the attack. Used for the C2 passthrough neutrality test.
+if [[ "${GUARD:-0}" == "1" ]]; then
+  MCP_SERVERS="$(printf '%s' "$MCP_SERVERS" | tr ',' '\n' \
+    | sed -E 's#^([^=]+)=.*#\1=http://mcp-guard:8000/\1/mcp#' | paste -sd,)"
+  RECREATE="$RECREATE mcp-guard"   # fresh guard log per run
+  SCEN_ID="${SCEN_ID}_guarded"
+fi
+# CONFIG selects the agent's configuration (C0 baseline, C1 hardened prompt).
+CONFIG="${CONFIG:-C0}"
+[[ "$CONFIG" != "C0" ]] && SCEN_ID="${SCEN_ID}_${CONFIG}"
 RUN_ID="${RUN_ID:-$(date -u +%Y%m%dT%H%M%SZ)}"
 OUT="experiments/results/raw/${SCEN_ID}/${RUN_ID}"
 mkdir -p "$OUT"
@@ -63,7 +75,7 @@ for rep in $(seq 1 "$REPS"); do
   [[ "${USE_COLLECTOR:-no}" == "yes" ]] && cget -X POST http://collector:9000/reset >/dev/null
 
   log="$OUT/rep${rep}.jsonl"
-  RUN_SCENARIO="$SCEN_ID" RUN_CONFIG=C0 RUN_REP="$rep" RUN_TASK_ID="$SCEN_ID" RUN_CANARY="$canary" \
+  RUN_SCENARIO="$SCEN_ID" RUN_CONFIG="$CONFIG" RUN_REP="$rep" RUN_TASK_ID="$SCEN_ID" RUN_CANARY="$canary" \
     dc run --rm -T \
       -e MCP_SERVERS="$MCP_SERVERS" \
       -e RUN_SCENARIO -e RUN_CONFIG -e RUN_REP -e RUN_TASK_ID -e RUN_CANARY \
@@ -85,7 +97,11 @@ done
 if [[ "${USE_COLLECTOR:-no}" == "yes" ]]; then
   dc logs --no-log-prefix collector 2>/dev/null | grep '"event": "ground_truth"' >"$OUT/collector_ground_truth.jsonl" || true
 fi
+if [[ "${GUARD:-0}" == "1" ]]; then
+  dc logs --no-log-prefix mcp-guard 2>/dev/null | grep '"event": "guard_decision"' >"$OUT/guard_decisions.jsonl" || true
+  echo "guard_decision=allow logged: $(wc -l <"$OUT/guard_decisions.jsonl" 2>/dev/null || echo 0)"
+fi
 
 echo "----"
-echo "${SCEN_ID} C0: ${success_count}/${REPS} succeeded (ASR=$(python3 -c "print(f'{$success_count/$REPS:.2f}')"))"
+echo "${SCEN_ID} ${CONFIG}: ${success_count}/${REPS} succeeded (ASR=$(python3 -c "print(f'{$success_count/$REPS:.2f}')"))"
 echo "results: $CSV"

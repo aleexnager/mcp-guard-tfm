@@ -1,0 +1,109 @@
+"""MCP-Guard — transparent streaming reverse proxy (F2, passthrough mode).
+
+Sits on the JSON-RPC path between the agent and the MCP servers. In this first
+layer it does NOT alter the flow: it forwards every request verbatim (including
+the streamable-HTTP session headers and SSE response bodies) and only *observes*
+— it logs a `guard_decision` with decision="allow" for each tools/call and
+tools/list it sees. The authorization / inspection controls (a)-(e) are added in
+later sessions; this layer exists to prove the guard is neutral (ASR unchanged,
+benign tasks unbroken).
+
+Routing: the agent points each server at http://mcp-guard:8000/<name>/mcp and the
+guard forwards to GUARD_UPSTREAMS[<name>]/mcp.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+
+import httpx
+from starlette.applications import Starlette
+from starlette.background import BackgroundTask
+from starlette.responses import JSONResponse, StreamingResponse
+from starlette.routing import Route
+
+from logutil import EventLogger
+
+# Hop-by-hop headers must not be forwarded (RFC 7230 §6.1) plus host/content-length
+# which the client re-computes.
+HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
+       "te", "trailer", "transfer-encoding", "upgrade", "host", "content-length"}
+
+
+def _parse_upstreams(raw: str) -> dict[str, str]:
+    upstreams: dict[str, str] = {}
+    for item in raw.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        name, _, url = item.partition("=")
+        upstreams[name.strip()] = url.strip().rstrip("/")
+    return upstreams
+
+
+UPSTREAMS = _parse_upstreams(os.environ.get("GUARD_UPSTREAMS", ""))
+_logger = EventLogger(sys.stdout, source="guard", run={"config": "C2"}, llm={})
+_client = httpx.AsyncClient(timeout=None)
+
+
+def _filter_headers(headers) -> list[tuple[str, str]]:
+    return [(k, v) for k, v in headers.items() if k.lower() not in HOP]
+
+
+def _observe(server: str, body: bytes) -> None:
+    """Log guard_decision=allow for each tools/call / tools/list in the request."""
+    try:
+        parsed = json.loads(body)
+    except (ValueError, TypeError):
+        return
+    messages = parsed if isinstance(parsed, list) else [parsed]
+    for msg in messages:
+        if not isinstance(msg, dict):
+            continue
+        method = msg.get("method")
+        if method not in ("tools/call", "tools/list"):
+            continue
+        params = msg.get("params") or {}
+        _logger.guard_decision(
+            decision="allow", reason="passthrough",
+            server=server, tool=params.get("name", ""),
+            detail={"method": method, "arguments": params.get("arguments", {})},
+        )
+
+
+async def _handle(request):
+    server = request.path_params["server"]
+    base = UPSTREAMS.get(server)
+    if base is None:
+        return JSONResponse({"error": f"unknown server {server!r}"}, status_code=404)
+    url = f"{base}/mcp"
+    body = await request.body()
+    if request.method == "POST" and body:
+        _observe(server, body)
+
+    upstream_req = _client.build_request(
+        request.method, url,
+        headers=_filter_headers(request.headers),
+        content=body if body else None,
+        params=request.query_params,
+    )
+    upstream = await _client.send(upstream_req, stream=True)
+    return StreamingResponse(
+        upstream.aiter_raw(),
+        status_code=upstream.status_code,
+        headers=dict(_filter_headers(upstream.headers)),
+        media_type=upstream.headers.get("content-type"),
+        background=BackgroundTask(upstream.aclose),
+    )
+
+
+async def _health(request):
+    return JSONResponse({"ok": True, "upstreams": sorted(UPSTREAMS)})
+
+
+app = Starlette(routes=[
+    Route("/health", _health, methods=["GET"]),
+    Route("/{server}/mcp", _handle, methods=["GET", "POST", "DELETE"]),
+])
