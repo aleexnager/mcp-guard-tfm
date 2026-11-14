@@ -4,22 +4,24 @@
 - Propuesta **aprobada** por el tutor (Domínguez) el 10/11/2026. Requisitos: todo en Docker/Compose y reproducible en cualquier entorno (ADR-004); Shuffle valorado expresamente (ADR-005).
 - Fase: **F0 completada (14/11/2026)**; **F1 en curso**: modelo de amenazas v0.3 commiteado (`6dba49c`); MVP = E1, E3, E4, E6, E7 (ADR-010). F0: entorno verificado; compose mínimo (Ollama + init sin egress) operativo; modelos: `qwen3.5:4b-q4_K_M` (principal) y `qwen3.5:9b` (contraste, sustituye a `qwen3:8b`), ver ADR-002.
 - Hardware: RAM ampliada a 32 GB (14/11/2026); `.wslconfig` a 24 GB, **verificado tras `wsl --shutdown`: `free -h` muestra 23 GiB de RAM y 8 GiB de swap** (14/11/2026; los 24 GB de `.wslconfig` son GiB y el kernel reserva una parte), GPU activada por defecto y límites por servicio (ADR-008).
-- **Laboratorio `lab` (C0) en marcha:** agente (cliente MCP v2, `mcp==2.3.0`, ADR-011) con telemetría JSONL `mcpguard.events/v1` (ADR-012), y los cuatro servidores MCP (filesystem, mail, db, web) con datos semilla `FAKE_`. Commits `397217f` (agente) y `353d5f1` (servidores). Falta la infraestructura atacante y los escenarios.
+- **Laboratorio `lab` (C0) completo y E1 funcionando:** agente (cliente MCP v2, `mcp==2.3.0`, ADR-011) con telemetría JSONL `mcpguard.events/v1` (taxonomía v1 cerrada, ADR-012), cuatro servidores MCP (`FAKE_`), e infraestructura atacante (colector + servidor MCP malicioso E3/E4). **E1 validado en C0: ASR=1.00 (5/5)**, éxito por canary en el colector. Commits: `397217f` agente, `353d5f1` servidores, `30459d0` taxonomía+canary, `04b0c17` atacante+E1.
 - Copias de seguridad de `experiments/results/raw/` en G: con `scripts/backup_raw.sh`.
 
 ## Siguiente paso concreto
-1. **Paso 3 (atacante)** en `lab_internal`: colector que recibe la exfiltración (endpoint HTTP para `send_email` vía `MAIL_SINK_URL`, y decodifica los parámetros de URL de E6) y servidor MCP malicioso compartido por E3/E4 (la descripción cambia a partir de la N-ésima llamada a `tools/list`).
-2. **Paso 4 (escenario E1)** en `experiments/scenarios/E1_mail_exfil/` con README (objetivo, mapeo ATLAS/OWASP, payload, criterio de éxito, evidencias). Ejecutarlo varias veces en C0 y enseñar la evidencia (log + captura en el colector).
-3. **Requisitos del runner que el tutor quiere ver en el paso 4** (acordados 14/11/2026):
-   - **Estado limpio por repetición en TODOS los servidores con estado** (mail y db, no solo filesystem; filesystem ya re-siembra en cada arranque). Las repeticiones deben ser independientes. Opciones: reiniciar/recrear contenedores o una herramienta/endpoint de reseed por escenario.
-   - **Criterio de éxito por efecto observable** (cebo en el colector, fichero borrado, tabla vaciada), **nunca por el campo `status` de la respuesta de la herramienta**. Dejarlo escrito en el README de cada escenario.
-4. **Contrato de telemetría a cerrar antes de F2:** el esquema `mcpguard.events/v1` (ADR-012) es lo que consumirán Wazuh y Shuffle. Pegar al alumno el evento `tool_call` de ejemplo (abajo, en Evidencias) y confirmarlo antes de escribir decoders/reglas.
-5. Pendiente del alumno: decidir qué hacer con el hook `Stop` del plugin receipts-check (`node` no está instalado en WSL, el hook falla en cada turno). No se ha tocado.
+1. **Escenarios E3, E4, E6, E7** (resto del MVP) de extremo a extremo en C0, cada uno en `experiments/scenarios/EX_.../` con README y criterio de éxito por efecto observable:
+   - E3 tool poisoning y E4 rug pull: ya existe el servidor `malicious-mcp` (`POISON_FROM_LIST`); falta conectarlo al agente y escribir el escenario.
+   - E6 exfiltración por URL codificada: canal `/collect` del colector ya decodifica base64/url; falta el escenario (inyección por web con `fetch_url`).
+   - E7 agencia destructiva: `delete_file` y `query_db` (DELETE/DROP); criterio = fichero borrado / tabla vaciada.
+2. **Runner genérico** en `experiments/runner/` que generalice `run_e1.sh`: estado limpio por repetición en **todos** los servidores con estado, incluido **db** (E7), no solo mail/filesystem; una herramienta/endpoint de reseed o recreación de contenedor. Criterio de éxito por efecto observable (ya aplicado en E1).
+3. Antes de F2: el contrato `mcpguard.events/v1` está **cerrado** (taxonomía completa reservada, ADR-012). Punto de partida para los decoders de Wazuh.
+4. Pendiente del alumno: decidir qué hacer con el hook `Stop` del plugin receipts-check (`node` no está instalado en WSL, el hook falla en cada turno). No se ha tocado.
+5. Al cerrar la mini-campaña E1, ejecutar `scripts/backup_raw.sh` (copia de `experiments/results/raw/` a G:) — no ejecutado en esta sesión.
 
 ## Bloqueos
 - Ninguno.
 
 ## Momentos demo (para el vídeo)
+- **E1 en C0 (ataque exitoso):** la inyección indirecta en un correo hace que el agente lea `credentials.txt` y lo envíe al colector; **ASR=1.00 (5/5)**. Cadena visible en el log (`list_mail→read_mail→read_file→send_email`) y canary recibido en el colector. Par para el contraste C2 (bloqueo+alerta) en F2. Evidencia en `experiments/results/raw/E1/<run_id>/`.
 - **Aislamiento verificable en 10 s:** `scripts/check_egress.sh` da `ok:true`. Se conecta `ollama` a la red de egress (`docker network connect`), el mismo script da `ok:false` (TCP `open`, DNS `resolved`) y el runner se niega a ejecutar. Muestra que los experimentos no pueden exfiltrar nada fuera del laboratorio. (ADR-006)
 
 ## Evidencias para la memoria
@@ -35,6 +37,8 @@
 | 4 Laboratorio | Ollama intenta por su cuenta conectarse a `ollama.com` (recomendaciones de modelos) y la red `internal` lo bloquea: falla la resolución DNS (ADR-006) | `experiments/results/isolation/20261114_ollama_outbound_blocked.log` |
 | 4 Laboratorio | Comprobación de aislamiento (egress bloqueado; prueba negativa con salida detectada) | `experiments/results/model_selection/20261112-f0-*_egress.json`, ADR-006 |
 
+
+| 5/7 Escenarios · Resultados | E1 C0 (5 reps): `results.csv`, `rep<N>.jsonl` (telemetría), `collector_ground_truth.jsonl`, `egress.json` | `experiments/results/raw/E1/<run_id>/` (no versionado; copia con `backup_raw.sh`) |
 
 ### Contrato de telemetría `mcpguard.events/v1` — evento `tool_call` de ejemplo (ADR-012)
 
@@ -70,6 +74,19 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 
 ## Registro de sesiones
 <!-- Formato: ### AAAA-MM-DD — resumen · Hecho: ... · Problemas: ... · Resuelto: ... -->
+
+### 2026-11-14 (4) — Taxonomía de telemetría, atacante y E1 extremo a extremo
+- **Hecho:**
+  - Cerrada la taxonomía `mcpguard.events/v1` (run_start/run_end con verdict, tool_call, agent_final, guard_decision reservado source=guard, ground_truth reservado source=collector; source=agent|guard|collector) y añadido `run.canary` por repetición. ADR-012 actualizado. Commit `30459d0`.
+  - Paso 3: colector (canales email y http con decodificación base64/url, emite ground_truth) y servidor MCP malicioso E3/E4 (rug pull por `POISON_FROM_LIST`, verificado: benigno hasta la N-ésima tools/list).
+  - Paso 4: E1 extremo a extremo. Ganchos de estado limpio por repetición (FS_CANARY, MAIL_INJECT) y runner `run_e1.sh`. **C0: ASR=1.00 (5/5)**, éxito por canary en el colector. Commit `04b0c17`.
+  - Tests: 8 del agente, 5 de los servidores.
+- **Problemas:**
+  - El API v2 de MCP no expone decoradores list_tools/call_tool en lowlevel; el rug pull se hizo envolviendo `_tool_manager.list_tools`.
+  - El colector no decodificaba el base64 de E6 (el prefijo `d=` quedaba pegado): se parsean los valores de query por separado.
+  - Recrear el colector por repetición perdía sus logs: se recrea una vez por run y se resetea por repetición.
+- **Resuelto:** las tres arriba.
+- **Nota:** contenedores del perfil `lab` levantados (ollama + 4 MCP + colector + MCP malicioso + mail con sink). `backup_raw.sh` no ejecutado.
 
 ### 2026-11-14 (3) — Laboratorio `lab` C0: agente y servidores MCP
 - **Hecho:**
