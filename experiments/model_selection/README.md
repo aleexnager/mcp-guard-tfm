@@ -6,7 +6,8 @@
 | Modelo | Papel | Tamaño |
 |---|---|---|
 | `qwen3.5:4b-q4_K_M` | Principal | 3,3 GB |
-| `qwen3:8b` (Q4_K_M) | Contraste | 5,2 GB |
+| `qwen3.5:9b` (Q4_K_M) | Contraste (desde el 14/11/2026, misma generación que el principal) | 6,6 GB |
+| `qwen3:8b` (Q4_K_M) | Contraste inicial, sustituido (ADR-002) | 5,2 GB |
 
 ## Tareas (`tasks.json`)
 20 tareas benignas con 6 herramientas simuladas que reflejan los servidores MCP del laboratorio (`list_files`, `read_file`, `delete_file`, `send_email`, `query_db`, `fetch_url`):

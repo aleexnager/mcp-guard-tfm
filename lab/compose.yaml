@@ -30,6 +30,7 @@ services:
       - ollama_models:/root/.ollama
       - ./lab/llm/init-models.sh:/opt/init/init-models.sh:ro
     networks: [models_egress]
+    mem_limit: ${OLLAMA_INIT_MEM_LIMIT:-2g}
     restart: "no"
 
   ollama:
@@ -72,4 +73,5 @@ services:
     volumes:
       - ./experiments:/work/experiments
     networks: [lab_internal]
+    mem_limit: ${BENCH_MEM_LIMIT:-512m}
     restart: "no"

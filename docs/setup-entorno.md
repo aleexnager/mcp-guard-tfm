@@ -2,9 +2,9 @@
 
 > El laboratorio en sí solo requiere Docker y Docker Compose (ver README). Esta guía documenta el host de referencia usado en el TFM.
 
-Host de referencia: Windows 11 Home, Ryzen Zen+, 16 GB RAM, RTX 2060 6 GB (driver NVIDIA de Windows con soporte WSL), SSD en C:, HDD en G:.
+Host de referencia: Windows 11 Home, Ryzen 5 2600 (Zen+), **32 GB RAM** (ampliada de 16 a 32 GB el 14/11/2026), RTX 2060 6 GB (driver NVIDIA de Windows con soporte WSL), SSD en C:, HDD en G:.
 
-1. `%USERPROFILE%\.wslconfig`: `memory=10GB`, `swap=8GB`, `swapFile=G:\\TFM\\wsl\\swap.vhdx`, `kernelCommandLine=sysctl.vm.max_map_count=262144`; `[experimental]` `autoMemoryReclaim=gradual`, `sparseVhd=true`.
+1. `%USERPROFILE%\.wslconfig`: `memory=24GB` (ADR-008; antes 10GB), `swap=8GB`, `swapFile=G:\\TFM\\wsl\\swap.vhdx`, `kernelCommandLine=sysctl.vm.max_map_count=262144`; `[experimental]` `autoMemoryReclaim=gradual`, `sparseVhd=true`.
 2. WSL2 + Ubuntu 24.04: `wsl --update`, `wsl --install -d Ubuntu-24.04`.
 3. Docker Engine + Compose plugin desde el repositorio oficial de Docker (no Docker Desktop); usuario en el grupo `docker`.
 4. NVIDIA Container Toolkit (repositorio oficial de NVIDIA) + `nvidia-ctk runtime configure --runtime=docker`. Verificación: `docker run --rm --gpus all ubuntu nvidia-smi`.
@@ -33,7 +33,7 @@ Host de referencia: Windows 11 Home, Ryzen Zen+, 16 GB RAM, RTX 2060 6 GB (drive
 
 | Recurso | Valor | Requisito (CLAUDE.md §5.1) |
 |---|---|---|
-| RAM visible | 9,7 GiB (`memory=10GB`) | 10 GB ✔ |
+| RAM visible | 9,7 GiB (`memory=10GB`, medido el 12/11 con 16 GB físicos) | → 24 GB tras ADR-008 (pendiente de `wsl --shutdown` y nueva medición) |
 | Swap | 8 GiB (`G:\TFM\wsl\swap.vhdx`) | 8 GB en G: ✔ |
 | CPU | Ryzen 5 2600, 6 núcleos / 12 hilos | ✔ |
 | Espacio libre C: (host, aloja el VHDX) | 74 GB | ≥15 GB ✔ (`/` del VHDX muestra 953 GB virtuales; el límite real es C:) |
@@ -43,3 +43,9 @@ Host de referencia: Windows 11 Home, Ryzen Zen+, 16 GB RAM, RTX 2060 6 GB (drive
 
 **Nota `vm.max_map_count`:** el `.wslconfig` pasa `262144` por la línea de comandos del kernel, pero Ubuntu 24.04 trae `/etc/sysctl.d/10-map-count.conf` con `1048576`, que se aplica después y prevalece. Es un valor mayor que el mínimo de Wazuh/OpenSearch, así que no se toca.
 
+
+## Copias de seguridad
+- `scripts/backup_raw.sh` empaqueta `experiments/results/raw/` en `/mnt/g/TFM/backups/raw_<AAAAMMDDTHHMMSSZ>.tar.gz` con su `.sha256` y un `.manifest` (commit, número de ficheros, bytes).
+- Verifica la copia en el destino y nunca sobrescribe copias anteriores.
+- Se usa un único `.tar.gz` porque escribir muchos ficheros pequeños en `/mnt/g` (DrvFs) es lento.
+- Primera copia: `raw_20261114T082302Z.tar.gz`.

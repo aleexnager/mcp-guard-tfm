@@ -25,11 +25,13 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Resultado (2026-11-12, prueba F0, Ollama 0.40.12, parámetros de ADR-007, egress bloqueado):**
   - **Principal: `qwen3.5:4b-q4_K_M`** (digest `d8b0f5e9760c`). 100/100 llamadas correctas (IC95 % 96,3–100 %). Cabe entero en la GPU (3,2 GB con 8K de contexto; pico de VRAM total de 4,7 GB de 6 GB). 62 tok/s de generación y ~1 s por llamada en GPU.
   - **Contraste: `qwen3:8b`** (digest `500a1f067a9f`). 93/100 (IC95 % 86,3–96,6 %). Los 7 fallos son de dos pasos: el modelo anuncia la acción ("I will now read…") sin llamar a la herramienta. **No cabe entero en la GPU**: 6,3 GB cargado y solo el 63 % en VRAM, con descarga parcial a CPU, 11 tok/s y ~3,6 s por llamada.
-  - **CPU (entorno del tutor, 5 tareas × 1 repetición):** ambos aciertan 5/5. El 4B tarda ~40–50 s por llamada porque reprocesa todo el prompt (~19 tok/s) en cada petición: Ollama no reutiliza la caché de prefijo con la arquitectura híbrida de Qwen3.5. El 8B sí la reutiliza (~5–20 s por llamada con la caché caliente, 46 s en frío). Se documenta en el README.
+  - **CPU (5 tareas × 1 repetición):** ambos aciertan 5/5. Latencias medidas: el 4B tarda ~40–50 s por llamada con ~19 tok/s de prompt en todas; el 8B tarda 46 s en la primera llamada y 5–20 s en las siguientes. **Hipótesis no verificada:** la diferencia se debería a que Ollama no reutiliza la caché de prefijo (KV) del prompt con la arquitectura híbrida de Qwen3.5 y sí con Qwen3. Encaja con los datos (el `prompt_tps` del 8B se dispara a partir de la segunda llamada), pero no se ha comprobado en el código ni en la documentación de Ollama. No se investiga más porque el modo CPU no es prioritario (ADR-008).
+  - **Cambio de contraste (2026-11-14):** `qwen3:8b` se diferenciaba del principal en tamaño **y** en generación (Qwen3 frente a Qwen3.5), así que mezclaba dos variables. Se probó `qwen3.5:9b` (digest `56671c2ab938`) con el mismo benchmark: **100/100** (IC95 % 96,3–100 %). 6,0 GB cargado, 55 % en GPU (45/55 % CPU/GPU), 7,7 tok/s de generación, ~5,6 s por llamada y 3,7 GB de RAM pico. **Sustituye a `qwen3:8b` como modelo de contraste.** Principal y contraste son ahora de la misma familia y generación y solo difieren en tamaño. `qwen3:8b` deja de descargarse por defecto y se ha borrado del volumen (14/11/2026); sus resultados se conservan en git como evidencia.
 - **Limitación:** el 100 % del 4B indica efecto techo. Las 20 tareas validan el umbral, pero no discriminan entre modelos buenos. La campaña real (E1–E8 y ~100 tareas benignas) dará la medida fina.
 - **Evidencias:** `experiments/results/model_selection/20261112-f0-{gpu,cpu}_summary.md`.
 
-### ADR-003: Despliegue en un solo PC con presupuesto de memoria y perfiles de Compose
+### ADR-003: Despliegue en un solo PC
+> **Nota (2026-11-14):** la parte de memoria (WSL a 10 GB, heaps reducidos, disparador del PC2) queda **sustituida por ADR-008**. con presupuesto de memoria y perfiles de Compose
 - **Fecha:** 2026-09-29
 - **Contexto:** PC principal con Windows 11 Home, 16 GB de RAM (~8,5 GB libres con el uso habitual) y RTX 2060 de 6 GB. Existe un segundo PC con 16 GB disponible.
 - **Alternativas consideradas:** (a) un solo PC con todo levantado a la vez; (b) dos PCs desde el inicio (carga de trabajo + SOC); (c) un solo PC con perfiles y un disparador objetivo para pasar a dos PCs.
@@ -59,6 +61,7 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Decisión:** (c). El servidor `ollama` (perfil `lab`) está **solo** en `lab_internal` y nunca tiene salida. El servicio `ollama-init` (perfil `setup`) levanta un Ollama temporal en la red `models_egress`, descarga los modelos al volumen compartido `ollama_models` y termina. `.env.example` trae `COMPOSE_PROFILES=setup,lab` para que el `docker compose up -d` del tutor funcione desde cero; las campañas usan `COMPOSE_PROFILES=lab`. `OLLAMA_NOPRUNE=1` en ambos para que un servidor no borre las descargas parciales del otro.
 - **Verificación:** `scripts/check_egress.sh` comprueba desde el host (1) que todas las redes del contenedor `ollama` son internas, (2) que no hay contenedores en marcha en `models_egress` y (3) mediante sondas activas desde dentro de `ollama` que no hay conexión TCP a una IP pública (1.1.1.1:443, solo connect, sin datos) ni resolución DNS pública. Devuelve JSON. El runner **aborta** si `ok=false` y guarda el JSON en el directorio de resultados de cada campaña y en cada fila del CSV (`egress_ok`).
 - **Justificación:** el aislamiento es una propiedad de la configuración (por construcción), no de un paso manual; y queda evidencia por campaña para la memoria.
+- **Evidencia adicional (2026-11-14):** el servidor `ollama` intenta por su cuenta contactar con `https://ollama.com/api/experimental/model-recommendations` y falla (`model recommendations refresh failed`). Es la prueba de que la red interna corta conexiones que el propio software inicia sin que nadie lo pida. Log: `experiments/results/isolation/20261114_ollama_outbound_blocked.log`.
 - **Riesgo residual:** (1) durante la fase `setup` existe un contenedor con salida; ejecuta solo la imagen oficial fijada por digest y ningún contenido del laboratorio, y termina al acabar. (2) Las sondas comprueban un destino TCP y uno DNS, no todos los posibles (p. ej. ICMP o UDP arbitrario); la garantía principal es la red `internal: true`, y las sondas son una comprobación adicional. (3) Si alguien ejecuta una campaña con el perfil `setup` activo, `ollama-init` habrá terminado y no debería estar en marcha; si lo estuviera, la comprobación (2) aborta la campaña. (4) La red `internal` no impide que el host acceda a los contenedores; no se publican puertos.
 
 ### ADR-007: Parámetros de inferencia (selección de modelo y campañas)
@@ -71,3 +74,44 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
   - Contexto del servidor `OLLAMA_CONTEXT_LENGTH=8192`. Cada ejecución registra `prompt_eval_count` y `eval_count`; las que superan el 90 % del contexto se marcan (`ctx_over_90`) para que un truncado no se confunda con un fallo del modelo o con un ataque fallido.
 - **Alternativas descartadas:** `presence_penalty=1.5` (Qwen3.5 lo recomienda; la ficha de Qwen3 no): se omite porque penaliza repetir tokens ya vistos, y las llamadas a herramientas deben copiar literalmente rutas, direcciones y valores del prompt, y porque no está en las dos fichas. `temperature=0`: descartada por lo expuesto en el contexto.
 - **Consecuencias:** los resultados se presentan como proporciones con intervalo de confianza (Wilson), no como valores únicos. Determinismo limitado: con la misma semilla, Ollama puede variar entre CPU y GPU o entre versiones; se registran la versión de Ollama y el digest del modelo en cada fila.
+
+### ADR-008: Host de 32 GB, WSL a 24 GB y límites de memoria por servicio (sustituye la parte de memoria de ADR-003)
+- **Fecha:** 2026-11-14
+- **Contexto:** la RAM del equipo principal pasa de 16 a 32 GB. El equipo del tutor tiene ≥32 GB. ADR-003 se diseñó para un margen estrecho (WSL a 10 GB, heaps de 512m–1g, subir a 12 GB en C2 y el PC2 como palanca), lo que obligaba a gestionar la memoria durante el trabajo.
+- **Alternativas consideradas:** (a) mantener el diseño ajustado para que funcione también en equipos de 16 GB; (b) **optimizar para trabajar con fluidez en el equipo real** y documentar los requisitos recomendados.
+- **Decisión:** (b). Se mantiene ADR-004 (todo en Docker Compose).
+  - `.wslconfig`: `memory=24GB` (8 GB para Windows), `swap=8GB` en G:, resto sin cambios.
+  - GPU **activada por defecto** en `.env.example` (`COMPOSE_FILE=compose.yaml:docker-compose.gpu.yml`). El modo CPU queda como alternativa documentada (comentar la línea), sin más trabajo de optimización.
+  - Requisitos recomendados (README): 32 GB de RAM y GPU NVIDIA de ≥6 GB de VRAM con NVIDIA Container Toolkit.
+  - Límites (`mem_limit`) por servicio, parametrizados en `.env.example`:
+
+    | Servicio | Límite | Base |
+    |---|---|---|
+    | `ollama` | 8g | medido: 2,6 GB con el 4B en GPU; 4,7 GB con el 9B (descarga parcial); 4,8 GB con el 4B en CPU |
+    | `ollama-init` / `model-bench` | 2g / 512m | servicios de un solo uso |
+    | agente / resto del lab | 1g / 512m | estimado; medir en F1 |
+    | Wazuh indexer (heap) | 4g (2g) | heap = 50 % del límite (pauta de OpenSearch) |
+    | Wazuh manager / dashboard | 2g / 1g | estimado; medir en F2 |
+    | Shuffle OpenSearch (heap) | 4g (2g) | igual que el indexer |
+    | Shuffle backend / frontend / orborus | 1g / 512m / 512m | estimado; medir en F3. Los workers que lanza orborus no los limita el compose |
+  - El PC2 queda solo como contingencia (avería o prueba en limpio de F4).
+- **Medida de la RAM de Ollama (cgroup v2, `memory.stat`, 2026-11-14):**
+
+  | Estado | `memory.current` | anon | file (page cache) | de ella shmem / file_mapped | inactive_file |
+  |---|---|---|---|---|---|
+  | Sin modelo | 173 MiB | 159 | 10 | 0 / 0 | 4 |
+  | 4B cargado (100 % GPU) | 2372 MiB | 877 | 1481 | 636 / 668 | 823 |
+  | 4B tras 3 inferencias | 2583 MiB | 1088 | 1482 | 636 / 668 | 823 |
+  | 4B descargado | 1014 MiB | 161 | 846 | 0 / 0 | 822 |
+  | 9B cargado (45/55 % CPU/GPU) | 4543 MiB | 1042 | 3481 | 122 / 1504 | 1185 |
+
+  **Interpretación:**
+  - Con el 4B en GPU, la memoria no recuperable es ~1,7 GB: anon (runner y búferes de CUDA en el host) más shmem.
+  - Los ~0,8 GB de `inactive_file` son caché de lectura del fichero del modelo. El kernel la recupera bajo presión y no provoca OOM.
+  - Con el 9B, los pesos que quedan en CPU están mapeados con mmap desde el blob (`file_mapped`, `active_file` 2,2 GB). Cuentan como `file`, pero son memoria de trabajo: si el límite los desalojara, Ollama volvería a leerlos del disco en cada token (thrashing) en lugar de dar OOM.
+  - Por eso el límite debe cubrir anon + pesos mapeados con margen. 8g da 1,7× el peor caso medido (9B) y cubre el 4B en modo CPU.
+- **Presupuesto en la campaña C2 (24 GB):** Ollama 2,6 GB (4,7 GB con el 9B) + lab ~1,5 + Wazuh ~5 + Shuffle ~4,5 ≈ **14–16 GB**, con ≥8 GB de margen. **C2 no necesita ajustes.** Wazuh y Shuffle son estimaciones hasta medirlos en F2 y F3.
+- **Consecuencias / riesgos:**
+  - Con la GPU activada por defecto, `docker compose up -d` falla en un equipo sin runtime NVIDIA hasta comentar `COMPOSE_FILE`. Es un paso documentado en el README y en `.env.example`. Matiza el "también sin GPU" de ADR-004: sigue funcionando sin GPU, pero ya no sin tocar nada.
+  - La suma de límites (~25 GB) supera ligeramente los 24 GB de WSL. Son topes, no consumos, y el uso esperado es de 14–16 GB.
+  - Los heaps de Wazuh y Shuffle se aplicarán con las variables oficiales que se verifiquen al implementarlos (regla 5 de CLAUDE.md).

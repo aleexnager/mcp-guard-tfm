@@ -43,17 +43,18 @@ Actúas como ingeniero de seguridad senior que implementa el laboratorio junto a
 ```
 Red Docker aislada (`internal: true` para la red del laboratorio). Solo el servicio de un solo uso `ollama-init` (perfil `setup`) tiene salida a Internet para descargar modelos; **las campañas se ejecutan con `COMPOSE_PROFILES=lab` y el runner verifica y registra que Ollama no tiene salida** (`scripts/check_egress.sh`, ADR-006).
 
-### 5.1 Despliegue (ADR-003, ADR-004): Docker-first en un solo PC
+### 5.1 Despliegue (ADR-003, ADR-004, ADR-008): Docker-first en un solo PC
 **Requisito del tutor (aprobación 10/11/2026):** TODO el despliegue con Docker y Docker Compose, reproducible "en cualquier entorno". El tutor ejecutará la prueba de concepto.
-- **Criterio de aceptación de reproducibilidad:** `git clone` en limpio → `cp .env.example .env` → `docker compose up -d` deja el laboratorio operativo, **también en un equipo sin GPU**. Nada instalado en el host salvo Docker.
-- **Ollama es un servicio del compose** (imagen `ollama/ollama` con tag fijado). Modo **CPU por defecto**; GPU mediante override `docker-compose.gpu.yml` (NVIDIA Container Toolkit). El modelo fijado se descarga automáticamente (servicio `ollama-init`, perfil `setup`, idempotente). Parámetros de inferencia: ADR-007. Modelos en volumen Docker (SSD).
+- **Criterio de aceptación de reproducibilidad:** `git clone` en limpio → `cp .env.example .env` → `docker compose up -d` deja el laboratorio operativo. Nada instalado en el host salvo Docker. Equipo recomendado (ADR-008): 32 GB de RAM y GPU NVIDIA de ≥6 GB; sin GPU basta comentar `COMPOSE_FILE` en `.env` (modo CPU documentado, sin optimizar).
+- **Ollama es un servicio del compose** (imagen `ollama/ollama` con tag fijado). GPU **activada por defecto** en `.env.example` (`COMPOSE_FILE` con el override `docker-compose.gpu.yml`, NVIDIA Container Toolkit); el compose base funciona en CPU. El modelo fijado se descarga automáticamente (servicio `ollama-init`, perfil `setup`, idempotente). Parámetros de inferencia: ADR-007. Modelos en volumen Docker (SSD).
 - **Perfiles de Compose**: `lab` (ollama, agente, servidores MCP, MCP-Guard, atacante), `siem` (Wazuh single-node), `soar` (Shuffle). Desarrollo diario = `lab` (+ `siem` cuando haga falta).
-- **Host de referencia:** Windows 11 Home, Ryzen Zen+, 16 GB RAM, RTX 2060 6 GB, WSL2 Ubuntu 24.04 + Docker Engine (no Docker Desktop). `.wslconfig`: `memory=10GB` (subir a 12GB solo para la campaña C2), `swap=8GB` en G:, `vm.max_map_count=262144`.
-- **Presupuesto de RAM en WSL (estimado, medir en F0/F3):** Ollama 1–2 GB · lab 1–1,5 GB · Wazuh 3–4 GB · Shuffle 2–3 GB → pico 8–10,5 GB. Palancas en orden: (1) heap OpenSearch de Wazuh y de Shuffle a 512m–1g, (2) WSL a 12 GB solo en la campaña C2 con Windows sin apps, (3) mover `siem`+`soar` al PC2 (solo cambia la IP del manager en `.env`).
-- **Disparador PC2:** memoria de WSL >90% sostenida, swap intenso u OOM del indexer.
+- **Host de referencia:** Windows 11 Home, Ryzen 5 2600, **32 GB RAM** (ampliada el 14/11/2026), RTX 2060 6 GB, WSL2 Ubuntu 24.04 + Docker Engine (no Docker Desktop). `.wslconfig`: `memory=24GB`, `swap=8GB` en G:, `vm.max_map_count=262144` (Ubuntu aplica 1048576). **Criterio: optimizar para trabajar con fluidez en este equipo; no se ajusta nada a equipos más pequeños** (el del tutor tiene ≥32 GB).
+- **Presupuesto de RAM en WSL (24 GB):** Ollama **2,6 GB medido** (4B en GPU; 4,7 GB con el 9B de contraste) · resto del lab ~1,5 GB (estimado) · Wazuh ~5 GB (heap del indexer 2g, estimado) · Shuffle ~4,5 GB (heap de OpenSearch 2g, estimado) → pico C2 ≈ 14–16 GB, con ≥8 GB de margen. **La campaña C2 no necesita ajustes de memoria.** Límites por servicio en `.env.example`; medir Wazuh en F2 y Shuffle en F3.
+- **PC2:** solo contingencia (fallo del equipo principal o prueba de reproducibilidad en limpio de F4); ya no es una palanca de memoria.
 - **Discos:** C: (SSD, 74 GB libres medidos el 12/11/2026) para todo el laboratorio; repo en `~/tfm` (nunca en `/mnt/c`). G: (HDD) solo swap de WSL y copias de seguridad. Z: no usar. Mínimo 15 GB libres en C:; `docker system prune` periódico.
-- **Modelos:** principal ~4B cuantizado (cabe en 6 GB de VRAM); ~8B como contraste. En CPU (entorno del tutor) se usa el mismo modelo, más lento: documentarlo en el README.
-- Durante campañas: cerrar navegador, Wallpaper Engine, NVIDIA Broadcast y apps de fondo.
+- **Modelos (ADR-002):** principal `qwen3.5:4b-q4_K_M` (cabe entero en GPU); contraste `qwen3.5:9b` (misma generación, descarga parcial a CPU). En CPU funcionan, mucho más despacio (documentado en el README).
+- Durante campañas: cerrar Opera, Wallpaper Engine y NVIDIA Broadcast para liberar **VRAM** (la RAM ya no es el cuello de botella).
+- **Copias de seguridad:** `scripts/backup_raw.sh` copia `experiments/results/raw/` (no versionado) a `/mnt/g/TFM/backups/` con fecha y checksum; ejecutar al acabar cada campaña.
 
 ## 6. Escenarios de ataque (E1–E8)
 | ID | Escenario | Referencia (verificar IDs vigentes) |
