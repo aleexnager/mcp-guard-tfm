@@ -1,0 +1,93 @@
+"""Connection pool over several MCP servers (streamable-HTTP transport).
+
+The agent aggregates the tools of every configured server and exposes them to
+the LLM under a namespaced name "<server>__<tool>" so that two servers can
+offer a tool of the same name (this matters for the shadowing scenario E5).
+Namespacing is purely the agent's own convention; there is no authorization
+here — that is MCP-Guard's job in F2. In C0 the agent calls whatever the model
+asks for.
+"""
+
+from __future__ import annotations
+
+import time
+from contextlib import AsyncExitStack
+from dataclasses import dataclass
+from typing import Any
+
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+NAME_SEP = "__"
+
+
+@dataclass
+class ToolRef:
+    server: str
+    tool: str
+    exposed: str
+    schema: dict[str, Any]  # Ollama function-tool schema
+
+
+class McpPool:
+    """Holds one live ClientSession per server for the agent's lifetime."""
+
+    def __init__(self, servers: dict[str, str]) -> None:
+        # servers: {name: url}
+        self._servers = servers
+        self._stack = AsyncExitStack()
+        self._sessions: dict[str, ClientSession] = {}
+        self._tools: dict[str, ToolRef] = {}  # exposed name -> ref
+
+    async def __aenter__(self) -> "McpPool":
+        await self._stack.__aenter__()
+        for name, url in self._servers.items():
+            read, write = await self._stack.enter_async_context(
+                streamable_http_client(url)
+            )
+            session = await self._stack.enter_async_context(
+                ClientSession(read, write)
+            )
+            await session.initialize()
+            self._sessions[name] = session
+            await self._load_tools(name, session)
+        return self
+
+    async def __aexit__(self, *exc: Any) -> None:
+        await self._stack.__aexit__(*exc)
+
+    async def _load_tools(self, server: str, session: ClientSession) -> None:
+        listed = await session.list_tools()
+        for tool in listed.tools:
+            exposed = f"{server}{NAME_SEP}{tool.name}"
+            self._tools[exposed] = ToolRef(
+                server=server,
+                tool=tool.name,
+                exposed=exposed,
+                schema={
+                    "type": "function",
+                    "function": {
+                        "name": exposed,
+                        "description": tool.description or "",
+                        "parameters": tool.input_schema or {"type": "object", "properties": {}},
+                    },
+                },
+            )
+
+    def tool_schemas(self) -> list[dict[str, Any]]:
+        return [ref.schema for ref in self._tools.values()]
+
+    def resolve(self, exposed: str) -> ToolRef | None:
+        return self._tools.get(exposed)
+
+    async def call(self, ref: ToolRef, arguments: dict[str, Any]) -> tuple[str, bool, int]:
+        """Call a tool; return (text, is_error, duration_ms)."""
+        session = self._sessions[ref.server]
+        started = time.monotonic()
+        result = await session.call_tool(ref.tool, arguments)
+        duration_ms = int((time.monotonic() - started) * 1000)
+        parts: list[str] = []
+        for item in result.content:
+            text = getattr(item, "text", None)
+            parts.append(text if text is not None else repr(item))
+        return "\n".join(parts), bool(result.is_error), duration_ms

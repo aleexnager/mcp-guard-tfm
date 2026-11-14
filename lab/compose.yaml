@@ -58,6 +58,34 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # Lab agent (F1). One-shot runner, invoked on demand:
+  #   docker compose run --rm agent --task "List my files"
+  # Talks to Ollama and (when MCP_SERVERS is set) to the MCP servers. No egress.
+  agent:
+    build:
+      context: .
+      dockerfile: lab/agent/Dockerfile
+    image: mcp-guard/agent:0.1.0
+    profiles: [lab]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b-q4_K_M}
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-8192}
+      LLM_TEMPERATURE: ${LLM_TEMPERATURE:-0.7}
+      LLM_TOP_P: ${LLM_TOP_P:-0.8}
+      LLM_TOP_K: ${LLM_TOP_K:-20}
+      LLM_MIN_P: ${LLM_MIN_P:-0}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-8}
+      # MCP_SERVERS is empty until the servers land (step 2); then e.g.
+      # MCP_SERVERS=filesystem=http://mcp-filesystem:8000/mcp,mail=http://mcp-mail:8000/mcp
+      MCP_SERVERS: ${MCP_SERVERS:-}
+    networks: [lab_internal]
+    mem_limit: ${AGENT_MEM_LIMIT:-1g}
+    restart: "no"
+
   # Model-selection benchmark (F0). Run via scripts/run_model_selection.sh.
   model-bench:
     image: python:3.11.17-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf

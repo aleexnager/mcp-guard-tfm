@@ -158,3 +158,34 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
   - F1 pasa a incluir 5 escenarios en C0 (`CLAUDE.md` §10). La campaña de ataques crece de 4 × 3 × ≥30 = 360 a 450 ejecuciones.
   - El criterio de éxito de E4 debe distinguir "definición cambiada y aceptada" de "acción maliciosa ejecutada".
   - El paso de **poda** es necesario: con el desempate por coste, E2 (coste bajo) se elige antes que E6, y sin la poda el MVP incluiría también E2. Poda aprobada por el alumno el 14/11/2026.
+
+### ADR-011: SDK de MCP — línea v2 (`mcp==2.3.0`)
+- **Fecha:** 2026-11-14
+- **Contexto:** el agente y los servidores MCP del laboratorio necesitan el SDK oficial de MCP para Python. La especificación obliga (regla 5 de CLAUDE.md) a verificar la versión vigente y a no asumir la API de memoria.
+- **Verificación (14/11/2026, en `python:3.11.17-slim-bookworm`):**
+  - Última versión: **2.3.0** (02/10/2026). La línea v1 vigente es 1.16.0 (02/10/2025).
+  - En v2 **`FastMCP` se renombró a `MCPServer`** y el cliente `streamablehttp_client` pasó a `streamable_http_client` (cede `(read, write)`, ya no el getter de session-id).
+  - `mcp==1.16.0` **rompe con el pydantic actual** (`ImportError: eval_type_backport`); exigiría fijar también una versión antigua de pydantic.
+  - `mcp==2.3.0` instala limpio con pydantic 2.14.3, anyio 4.16.0, starlette 1.10.0, uvicorn 0.54.0.
+- **Alternativas consideradas:**
+  - (a) `mcp==1.16.0` (v1, `FastMCP`): más ejemplos de terceros, pero un año de antigüedad y con el conflicto de pydantic;
+  - (b) **`mcp==2.3.0` (v2, `MCPServer`)**: versión soportada actual, instala limpio.
+- **Decisión:** (b). Como el código es nuevo, no hay nada que migrar: se escribe directamente contra la API v2.
+- **Justificación:** es la línea soportada, evita fijar dependencias antiguas por el conflicto de pydantic y mantiene el laboratorio en la API actual que el tribunal puede verificar. Todas las versiones (directas y transitivas clave) quedan fijadas en `lab/agent/requirements.txt`.
+- **Consecuencias / riesgos:** los ejemplos públicos que usan `FastMCP` no valen tal cual (se usa `MCPServer` y `@server.tool()`). Pin congelado para todo el TFM; se revisa en F4 si cambia algo relevante.
+
+### ADR-012: Esquema de telemetría del laboratorio (`mcpguard.events/v1`)
+- **Fecha:** 2026-11-14
+- **Contexto:** CLAUDE.md §9 exige fijar el esquema de los logs JSON (una línea por evento) **antes** de escribir las reglas de Wazuh. El agente es el primer productor; MCP-Guard (F2) emitirá un superconjunto con el mismo envoltorio.
+- **Decisión:** JSONL (un objeto JSON por línea). **Envoltorio común en todos los eventos:**
+  - `ts` (ISO-8601 UTC, ms), `schema` (`mcpguard.events/v1`), `event`, `source` (`agent` | `mcp-guard`), `session_id` (estable toda la ejecución), `seq` (contador monótono por sesión desde 0).
+  - `run`: contexto de experimento — `scenario` (scenario_id), `config` (C0|C1|C2), `rep` (repetition), `model`, `task_id`.
+  - `llm`: contexto de inferencia, **en cada línea** para que un `tool_call` sea autocontenido en Wazuh sin cruzar con `session_start` — `model`, `temperature`, `top_p`, `top_k`, `min_p`, `num_ctx`, `seed` (= nº de repetición, lo fija el runner).
+  - **Eventos:** `session_start` (task, servers, model, llm_options), `tool_call`, `agent_final` (content, steps), `session_end` (outcome completed|max_steps|error, steps, duration_ms).
+  - **`tool_call`** (una invocación completa): `step`, `server`, `tool`, `tool_exposed`, `arguments_json`, `status` (ok|error), `duration_ms` (tiempo de ejecución de la herramienta), `result_text`, `error`, `*_truncated`/`*_len`, y **`llm_eval`** (`prompt_eval_count` = tokens de entrada, `eval_count` = tokens de salida, `prompt_eval_cached_count`) de la llamada de inferencia que decidió la herramienta. `agent_final` lleva también `llm_eval`.
+  - **Convenio clave:** `tool_call` combina llamada y resultado en una sola línea (se escribe al terminar la herramienta), lo que da a Wazuh un evento = una invocación con su desenlace.
+  - **Truncado:** los argumentos se registran completos hasta 16 KiB (campo sensible para el análisis de exfiltración E1/E6); los resultados hasta 8 KiB. Al truncar se marca `*_truncated=true` y `*_len` con la longitud real.
+  - **Campos por evento `tool_call` garantizados para análisis y reproducibilidad (§9):** `model`, `temperature`, `seed`, `prompt_eval_count`, `ts` (ms), `duration_ms`, `scenario` (scenario_id), `config`, `rep` (repetition) y `session_id`.
+- **Alternativas consideradas:** (a) dos líneas por herramienta (petición y respuesta); (b) **una línea por invocación completa**; (c) logs de texto parseados por decoder. Se elige (b): menos correlación en Wazuh y una fila por acción.
+- **Justificación:** esquema estable y versionado (`/v1`), independiente del transporte, que separa el contexto de experimento (`run`) de los datos del evento, de modo que un mismo fichero de resultados mezcla sesiones y se agrupa por escenario/configuración/repetición.
+- **Consecuencias / riesgos:** si en F2 hace falta un campo nuevo, se añade sin romper el contrato (campos aditivos); un cambio incompatible sube la versión a `/v2`. Implementado en `lab/agent/mcp_agent/logutil.py` y cubierto por los tests.
