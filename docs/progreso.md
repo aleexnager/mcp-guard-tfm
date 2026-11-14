@@ -2,17 +2,16 @@
 
 ## Estado actual
 - Propuesta **aprobada** por el tutor (Domínguez) el 10/11/2026. Requisitos: todo en Docker/Compose y reproducible en cualquier entorno (ADR-004); Shuffle valorado expresamente (ADR-005).
-- Fase: F0 — entorno verificado; compose mínimo (Ollama + init sin egress) operativo; modelos: `qwen3.5:4b-q4_K_M` (principal) y `qwen3.5:9b` (contraste, sustituye a `qwen3:8b`), ver ADR-002.
-- Hardware: RAM ampliada a 32 GB (14/11/2026); `.wslconfig` a 24 GB (pendiente de `wsl --shutdown`), GPU activada por defecto y límites por servicio (ADR-008).
+- Fase: **F0 completada (14/11/2026)**; **F1 en curso** (modelo de amenazas en borrador). F0: entorno verificado; compose mínimo (Ollama + init sin egress) operativo; modelos: `qwen3.5:4b-q4_K_M` (principal) y `qwen3.5:9b` (contraste, sustituye a `qwen3:8b`), ver ADR-002.
+- Hardware: RAM ampliada a 32 GB (14/11/2026); `.wslconfig` a 24 GB, **verificado tras `wsl --shutdown`: `free -h` muestra 23 GiB de RAM y 8 GiB de swap** (14/11/2026; los 24 GB de `.wslconfig` son GiB y el kernel reserva una parte), GPU activada por defecto y límites por servicio (ADR-008).
 - Copias de seguridad de `experiments/results/raw/` en G: con `scripts/backup_raw.sh`.
 
 ## Siguiente paso concreto
-1. Tras `wsl --shutdown` (lo hace el alumno): verificar `free -h` ≈ 24 GB y registrarlo en `docs/setup-entorno.md`.
-2. F1: modelo de amenazas (DFD + STRIDE + ATLAS) en `docs/memoria/modelo-amenazas.md`.
-3. F1: agente Python (SDK MCP) + servidores MCP filesystem/mail/db/web en el perfil `lab`. Verificar la versión vigente de la especificación y del SDK de MCP.
+1. F1: commitear el modelo de amenazas: versión resumida en `docs/memoria/modelo-amenazas.md`, completa en `docs/memoria/anexo-G-modelo-amenazas.md`, ADR-009, ADR-010 y la tabla §6 de `CLAUDE.md`. MVP ampliado a E1, E3, E4, E6, E7. Nuevo Anexo G de la memoria (la propuesta enviada lista A–F).
+2. F1: agente Python (SDK MCP) + servidores MCP filesystem/mail/db/web en el perfil `lab`. Verificar la versión vigente de la especificación y del SDK de MCP.
 
 ## Bloqueos
-- Ninguno. Pendiente (no bloqueante): `wsl --shutdown` para aplicar los 24 GB; `.wslconfig.bak` guardado por si hay que revertir.
+- Ninguno.
 
 ## Momentos demo (para el vídeo)
 - **Aislamiento verificable en 10 s:** `scripts/check_egress.sh` da `ok:true`. Se conecta `ollama` a la red de egress (`docker network connect`), el mismo script da `ok:false` (TCP `open`, DNS `resolved`) y el runner se niega a ejecutar. Muestra que los experimentos no pueden exfiltrar nada fuera del laboratorio. (ADR-006)

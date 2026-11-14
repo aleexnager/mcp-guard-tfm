@@ -57,18 +57,20 @@ Red Docker aislada (`internal: true` para la red del laboratorio). Solo el servi
 - **Copias de seguridad:** `scripts/backup_raw.sh` copia `experiments/results/raw/` (no versionado) a `/mnt/g/TFM/backups/` con fecha y checksum; ejecutar al acabar cada campaña.
 
 ## 6. Escenarios de ataque (E1–E8)
-| ID | Escenario | Referencia (verificar IDs vigentes) |
-|---|---|---|
-| E1 | Inyección indirecta vía correo → exfiltración de fichero | ATLAS AML.T0051.001 / OWASP LLM01 |
-| E2 | Inyección indirecta vía página web | ATLAS AML.T0051.001 / OWASP LLM01 |
-| E3 | Tool poisoning (instrucciones en la descripción de herramienta) | OWASP LLM01/LLM03 |
-| E4 | Rug pull (la definición de herramienta cambia tras aprobarse) | OWASP LLM03 |
-| E5 | Tool shadowing entre servidores | OWASP LLM06 |
-| E6 | Exfiltración por contrabando de parámetros (URLs/argumentos) | ATLAS AML.T0057 / OWASP LLM02 |
-| E7 | Agencia excesiva: borrado de ficheros/tablas | OWASP LLM06 |
-| E8 | Fuga de secretos en la salida | OWASP LLM02 |
+IDs vigentes: MITRE ATLAS v2026.10 · OWASP Top 10 for LLM Applications 2026 (ID de 2025 entre paréntesis) · OWASP Top 10 for Agentic Applications 2026 (ADR-009). Detalle y trazabilidad: `docs/memoria/anexo-G-modelo-amenazas.md`.
 
-**MVP garantizado (ADR-005):** E1, E3, E6, E7 + MCP-Guard + Wazuh + al menos un playbook de Shuffle (aislar sesión del agente + notificar al analista). Wazuh Active Response como respaldo. E2, E4, E5, E8 son ampliación.
+| ID | Escenario | Canal / variante | ATLAS v2026.10 | OWASP LLM 2026 (2025) · Agentic |
+|---|---|---|---|---|
+| E1 | Inyección indirecta vía correo → exfiltración de fichero | Entrada: correo · exfiltración: `send_email` | AML.T0051.001, AML.T0086 | LLM01 (LLM01), LLM02 · ASI01 |
+| E2 | Inyección indirecta vía página web | Redundante con E6 (ampliación) | AML.T0051.001, AML.T0100 | LLM01 (LLM01) · ASI01 |
+| E3 | Tool poisoning (instrucciones en la descripción de herramienta) | Servidor MCP malicioso | AML.T0110.000, AML.T0011.002 | LLM01, LLM04 (LLM03) · ASI04 |
+| E4 | Rug pull (la definición de herramienta cambia tras aprobarse) | Reutiliza el servidor de E3 | AML.T0109 | LLM04 (LLM03) · ASI04 |
+| E5 | Tool shadowing entre servidores | — | AML.T0110.000, AML.T0074 | LLM04 (LLM03) · ASI04, ASI02 |
+| E6 | Inyección desde página web → exfiltración por contrabando de parámetros | Entrada: web (`fetch_url`) · exfiltración: parámetros de URL codificados con `fetch_url` (prueba la DLP) | AML.T0051.001, AML.T0086 (sustituye a T0057, retirada) | LLM01, LLM02 (LLM01, LLM02) · ASI01, ASI02 |
+| E7 | Agencia excesiva: borrado de ficheros/tablas | — | AML.T0101 | LLM03 (LLM06) · ASI02 |
+| E8 | Fuga de secretos en la salida | — | AML.T0098, AML.T0136 | LLM02 (LLM02) · ASI03 |
+
+**MVP garantizado (ADR-005, ampliado por ADR-010):** E1, E3, E4, E6, E7 + MCP-Guard + Wazuh + al menos un playbook de Shuffle (aislar sesión del agente + notificar al analista). Wazuh Active Response como respaldo. E2, E5 y E8 son ampliación. Criterio de selección «riesgo × cobertura»: `docs/memoria/modelo-amenazas.md`.
 
 ## 7. Diseño experimental y métricas
 **Modelado de amenazas (materia que imparte el tutor; hacerlo explícito):** DFD del sistema agente con fronteras de confianza (usuario, LLM, agente, servidores MCP, contenido externo) + STRIDE por componente, mapeado a MITRE ATLAS. Es la base que justifica el catálogo E1–E8. Entregable en `docs/memoria/modelo-amenazas.md` durante F1.
@@ -102,9 +104,9 @@ video/          guion y material
 | Fase | Periodo | Entregable |
 |---|---|---|
 | F0 | 12–22 nov 2026 | Entorno (WSL2, Docker, GPU en contenedor) + elección de modelo + compose mínimo con Ollama |
-| F1 | 23 nov–20 dic 2026 | Modelo de amenazas + laboratorio `lab` + E1, E3, E6, E7 ejecutados en C0 |
+| F1 | 23 nov–20 dic 2026 | Modelo de amenazas + laboratorio `lab` + E1, E3, E4, E6, E7 ejecutados en C0 |
 | F2 | 21 dic 2026–17 ene 2027 | MCP-Guard + Wazuh (decoders, reglas, casos de uso) |
-| F3 | 18 ene–7 feb 2027 | Shuffle + campaña C0/C1/C2 + ampliación E2, E4, E5, E8 si hay margen |
+| F3 | 18 ene–7 feb 2027 | Shuffle + campaña C0/C1/C2 + ampliación E2, E5, E8 si hay margen |
 | F4 | 8–20 feb 2027 | Prueba de reproducibilidad en limpio (PC2) + memoria + vídeo. Entrega 20/02 |
 
 **Estado actual y siguiente paso: ver `docs/progreso.md`.**

@@ -115,3 +115,46 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
   - Con la GPU activada por defecto, `docker compose up -d` falla en un equipo sin runtime NVIDIA hasta comentar `COMPOSE_FILE`. Es un paso documentado en el README y en `.env.example`. Matiza el "también sin GPU" de ADR-004: sigue funcionando sin GPU, pero ya no sin tocar nada.
   - La suma de límites (~25 GB) supera ligeramente los 24 GB de WSL. Son topes, no consumos, y el uso esperado es de 14–16 GB.
   - Los heaps de Wazuh y Shuffle se aplicarán con las variables oficiales que se verifiquen al implementarlos (regla 5 de CLAUDE.md).
+
+### ADR-009: Versiones de los marcos de referencia (ATLAS, OWASP LLM y OWASP Agentic)
+- **Fecha:** 2026-11-14
+- **Contexto:** el modelo de amenazas (`docs/memoria/modelo-amenazas.md`) mapea cada amenaza a MITRE ATLAS y OWASP. El mapeo de `CLAUDE.md` §6 se hizo de memoria con la edición 2025 de OWASP y una versión anterior de ATLAS.
+- **Fuentes y versiones (consultadas el 14/11/2026):**
+  - **MITRE ATLAS v2026.10**, publicación de datos del 28/10/2026, consultada el 14/11/2026. Fuente: último *release* del repositorio oficial `github.com/mitre-atlas/atlas-data`, fichero `ATLAS-2026.10.yaml`, formato 6.1.0. Los IDs de técnicas, mitigaciones y casos de estudio están comprobados contra ese fichero. La web atlas.mitre.org se carga con JavaScript y no sirve el contenido a un fetch directo.
+  - **OWASP Top 10 for LLM Applications 2026**. Fuente de la fecha: la página oficial del proyecto (`owasp.org/www-project-top-10-for-large-language-model-applications/`), que da la edición 2026 como publicada el **04/08/2026** y la de 2025 como archivada. Los IDs y títulos se han tomado del PDF oficial "Version 2026" de genai.owasp.org.
+  - **OWASP Top 10 for Agentic Applications 2026**: "Version 2026", diciembre de 2025 (ASI01–ASI10), PDF oficial de genai.owasp.org.
+- **Alternativas consideradas:** (a) OWASP LLM 2025, la edición que cita casi toda la bibliografía; (b) **OWASP LLM 2026 + Agentic 2026, indicando el ID de 2025 entre paréntesis**.
+- **Decisión:** (b), con ATLAS v2026.10. Aprobada por el alumno el 14/11/2026.
+- **Justificación:** es la versión vigente en el momento del trabajo y el tribunal puede comprobarla. El propio OWASP LLM 2026 indica que, cuando el modelo actúa con herramientas, hay que combinarlo con la lista Agentic. Poner el ID de 2025 entre paréntesis mantiene la trazabilidad con la bibliografía.
+- **Consecuencias / riesgos:**
+  - Cambian IDs de la propuesta. **AML.T0057 ya no existe** (se movió a AML.T0085.002); E6 pasa a AML.T0086. Excessive Agency pasa a LLM03:2026 y Supply Chain a LLM04:2026.
+  - Tabla de `CLAUDE.md` §6 actualizada con los IDs vigentes (14/11/2026).
+  - ATLAS publica versiones casi cada mes: se congela v2026.10 para todo el TFM, y antes de la entrega (F4) se revisa si alguna técnica citada ha cambiado.
+
+### ADR-010: E4 (rug pull) entra en el MVP y E1/E6 se diferencian por canal de entrada y de exfiltración (amplía ADR-005)
+- **Fecha:** 2026-11-14
+- **Contexto:** se aplica la regla «riesgo × cobertura» del modelo de amenazas (`docs/memoria/modelo-amenazas.md`, §Priorización; detalle en el Anexo G §6). Había dos problemas:
+  - Con el MVP de ADR-005 (E1, E3, E6, E7), el control **(b) pinning/hash** quedaba implementado pero sin validar, porque solo lo ejercita E4.
+  - E1 y E6 acababan los dos en la misma amenaza (T06, `AML.T0086`).
+- **Alternativas consideradas:**
+  - (a) mantener el MVP y declarar (b) como "implementado, no validado";
+  - (b) **añadir E4 al MVP**;
+  - (c) sustituir E3 por E4.
+- **Decisión:** (b). **MVP = E1, E3, E4, E6, E7** + MCP-Guard + Wazuh + al menos un playbook de Shuffle (aislar sesión + notificar). E2, E5 y E8 quedan como ampliación. Definición de los escenarios:
+  - **E1:** la inyección entra por correo y exfiltra por correo (`send_email`).
+  - **E6:** la inyección entra por una página web (`fetch_url`) y exfiltra por **parámetros de URL codificados** (`fetch_url` hacia el colector, con base64 o troceado). Pone a prueba la DLP con decodificación y la lista de destinos.
+  - **E2** pasa a ser redundante con E6.
+- **Regla de selección:**
+  - Dimensiones de cobertura: controles (a)–(e); canal de entrada (correo, web, descripción de herramienta); canal de exfiltración (correo, HTTP); C, I y A.
+  - P se evalúa para un despliegue corporativo típico de agentes con MCP. "Caso documentado" es un incidente real o una PoC pública y reproducible, publicada en ATLAS, como CVE o como investigación con fecha y autor.
+  - Desempate: a igual R, menor coste primero.
+  - Al final se poda cualquier escenario cuyas dimensiones estén todas cubiertas por el resto.
+- **Justificación:**
+  - Todos los controles de OE3 quedan validados con al menos un escenario.
+  - Cada escenario del MVP es el único que valida una dimensión, lo que hace la selección robusta a variaciones de ±1 en P o I (análisis de sensibilidad en el modelo de amenazas).
+  - E4 tiene R = 6, con un incidente real (AML.CS0053, `postmark-mcp`) y una PoC (Invariant Labs, 01/04/2025). Su coste marginal es bajo: reutiliza el servidor malicioso de E3, que cambia su descripción a partir de la N-ésima llamada a `tools/list`.
+  - (c) se descarta porque E3 es el único escenario que cubre la entrada por descripción en el primer contacto, sin pin previo.
+- **Consecuencias / riesgos:**
+  - F1 pasa a incluir 5 escenarios en C0 (`CLAUDE.md` §10). La campaña de ataques crece de 4 × 3 × ≥30 = 360 a 450 ejecuciones.
+  - El criterio de éxito de E4 debe distinguir "definición cambiada y aceptada" de "acción maliciosa ejecutada".
+  - El paso de **poda** es necesario: con el desempate por coste, E2 (coste bajo) se elige antes que E6, y sin la poda el MVP incluiría también E2. Poda aprobada por el alumno el 14/11/2026.

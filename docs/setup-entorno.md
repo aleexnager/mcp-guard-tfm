@@ -33,7 +33,7 @@ Host de referencia: Windows 11 Home, Ryzen 5 2600 (Zen+), **32 GB RAM** (ampliad
 
 | Recurso | Valor | Requisito (CLAUDE.md §5.1) |
 |---|---|---|
-| RAM visible | 9,7 GiB (`memory=10GB`, medido el 12/11 con 16 GB físicos) | → 24 GB tras ADR-008 (pendiente de `wsl --shutdown` y nueva medición) |
+| RAM visible | 9,7 GiB (`memory=10GB`, medido el 12/11 con 16 GB físicos) | → **23 GiB** con `memory=24GB` (medido con `free -h` el 14/11/2026 tras `wsl --shutdown`) ✔ |
 | Swap | 8 GiB (`G:\TFM\wsl\swap.vhdx`) | 8 GB en G: ✔ |
 | CPU | Ryzen 5 2600, 6 núcleos / 12 hilos | ✔ |
 | Espacio libre C: (host, aloja el VHDX) | 74 GB | ≥15 GB ✔ (`/` del VHDX muestra 953 GB virtuales; el límite real es C:) |
