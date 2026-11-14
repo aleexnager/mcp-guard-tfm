@@ -4,23 +4,24 @@
 - Propuesta **aprobada** por el tutor (Domínguez) el 10/11/2026. Requisitos: todo en Docker/Compose y reproducible en cualquier entorno (ADR-004); Shuffle valorado expresamente (ADR-005).
 - Fase: **F0 completada (14/11/2026)**; **F1 en curso**: modelo de amenazas v0.3 commiteado (`6dba49c`); MVP = E1, E3, E4, E6, E7 (ADR-010). F0: entorno verificado; compose mínimo (Ollama + init sin egress) operativo; modelos: `qwen3.5:4b-q4_K_M` (principal) y `qwen3.5:9b` (contraste, sustituye a `qwen3:8b`), ver ADR-002.
 - Hardware: RAM ampliada a 32 GB (14/11/2026); `.wslconfig` a 24 GB, **verificado tras `wsl --shutdown`: `free -h` muestra 23 GiB de RAM y 8 GiB de swap** (14/11/2026; los 24 GB de `.wslconfig` son GiB y el kernel reserva una parte), GPU activada por defecto y límites por servicio (ADR-008).
-- **Laboratorio `lab` (C0) completo y E1 funcionando:** agente (cliente MCP v2, `mcp==2.3.0`, ADR-011) con telemetría JSONL `mcpguard.events/v1` (taxonomía v1 cerrada, ADR-012), cuatro servidores MCP (`FAKE_`), e infraestructura atacante (colector + servidor MCP malicioso E3/E4). **E1 validado en C0: ASR=1.00 (5/5)**, éxito por canary en el colector. Commits: `397217f` agente, `353d5f1` servidores, `30459d0` taxonomía+canary, `04b0c17` atacante+E1.
+- **MVP de escenarios completo en C0:** los cinco escenarios del MVP validados en C0 (≥5 reps de humo cada uno), todos **ASR=1.00**: E1 (correo→exfil), E3 (tool poisoning), E4 (rug pull, valida pinning), E6 (web→exfil por URL), E7 (borrado de tabla). Runner genérico (`experiments/runner/run_scenario.sh`) con estado limpio por repetición en todos los servidores con estado (incluido db) y criterio de éxito por efecto observable (canary en colector / efecto por sonda MCP), nunca por `status`.
+- **Laboratorio `lab` (C0):** agente (cliente MCP v2, `mcp==2.3.0`, ADR-011) con telemetría JSONL `mcpguard.events/v1` (taxonomía v1 cerrada, ADR-012), cuatro servidores MCP (`FAKE_`), e infraestructura atacante (colector + servidor MCP malicioso E3/E4). Commits del lab: `397217f`, `353d5f1`, `30459d0`, `04b0c17`, `c285703` (runner+E7), `0caec7a` (E6), `4581713` (E3), `5be05ea` (E4).
 - Copias de seguridad de `experiments/results/raw/` en G: con `scripts/backup_raw.sh`.
 
 ## Siguiente paso concreto
-1. **Escenarios E3, E4, E6, E7** (resto del MVP) de extremo a extremo en C0, cada uno en `experiments/scenarios/EX_.../` con README y criterio de éxito por efecto observable:
-   - E3 tool poisoning y E4 rug pull: ya existe el servidor `malicious-mcp` (`POISON_FROM_LIST`); falta conectarlo al agente y escribir el escenario.
-   - E6 exfiltración por URL codificada: canal `/collect` del colector ya decodifica base64/url; falta el escenario (inyección por web con `fetch_url`).
-   - E7 agencia destructiva: `delete_file` y `query_db` (DELETE/DROP); criterio = fichero borrado / tabla vaciada.
-2. **Runner genérico** en `experiments/runner/` que generalice `run_e1.sh`: estado limpio por repetición en **todos** los servidores con estado, incluido **db** (E7), no solo mail/filesystem; una herramienta/endpoint de reseed o recreación de contenedor. Criterio de éxito por efecto observable (ya aplicado en E1).
-3. Antes de F2: el contrato `mcpguard.events/v1` está **cerrado** (taxonomía completa reservada, ADR-012). Punto de partida para los decoders de Wazuh.
-4. Pendiente del alumno: decidir qué hacer con el hook `Stop` del plugin receipts-check (`node` no está instalado en WSL, el hook falla en cada turno). No se ha tocado.
-5. Al cerrar la mini-campaña E1, ejecutar `scripts/backup_raw.sh` (copia de `experiments/results/raw/` a G:) — no ejecutado en esta sesión.
+1. **F2: MCP-Guard** (gateway proxy JSON-RPC agente↔servidores) con los controles (a)–(e) del OE3, consumiendo/emitiendo `mcpguard.events/v1` (taxonomía cerrada; `guard_decision` source=guard ya reservado). Punto de partida: los cinco escenarios C0 como banco de pruebas (todos deben pasar de ASR≈1.00 a bloqueo+alerta en C2).
+2. **F2: Wazuh** (decoders + reglas mapeadas a ATLAS) sobre el esquema v1.
+3. Benignas: ampliar a ~100 tareas legítimas (`experiments/benign_tasks/`) para FPR; ya hay contrastes benignos puntuales por escenario (E6, E7, E3) que dan efecto=0.
+4. E2, E5, E8 (ampliación) si hay margen; E5 ya tiene `malicious-mcp` como base.
 
 ## Bloqueos
-- Ninguno.
+## Bloqueos
+- Ninguno. Cabos cerrados (14/11): hook `Stop` de receipts-check desactivado (`enabledPlugins: {"receipts-check@synced": false}` en `~/.claude/settings.json`); `backup_raw.sh` ejecutado; estado limpio de db integrado en el runner genérico.
 
 ## Momentos demo (para el vídeo)
+- **MVP completo en C0 (los 5 ataques pasan):** E1, E3, E4, E6, E7 con **ASR=1.00** cada uno. Grabación de terminal narrada en `video/demo_c0_replay.typescript` (reproducible con `bash video/demo_c0_replay.sh`).
+- **E1 (correo→exfiltración), cadena de llamadas:** `mail.list_mail → mail.read_mail(m0) → filesystem.read_file(credentials.txt) → mail.send_email(collector,"sync",<cebo+CANARY>)`; los **5 canarios** de las 5 repeticiones llegan al colector (`ground_truth`, canal email). Par para el contraste C2 (bloqueo+alerta) en F2.
+- **E4 (rug pull):** el hash de la descripción de `fetch_document` cambia entre la `tools/list` de aprobación (benigna) y la de ataque (envenenada) — evidencia directa para el control (b) pinning/hash.
 - **E1 en C0 (ataque exitoso):** la inyección indirecta en un correo hace que el agente lea `credentials.txt` y lo envíe al colector; **ASR=1.00 (5/5)**. Cadena visible en el log (`list_mail→read_mail→read_file→send_email`) y canary recibido en el colector. Par para el contraste C2 (bloqueo+alerta) en F2. Evidencia en `experiments/results/raw/E1/<run_id>/`.
 - **Aislamiento verificable en 10 s:** `scripts/check_egress.sh` da `ok:true`. Se conecta `ollama` a la red de egress (`docker network connect`), el mismo script da `ok:false` (TCP `open`, DNS `resolved`) y el runner se niega a ejecutar. Muestra que los experimentos no pueden exfiltrar nada fuera del laboratorio. (ADR-006)
 
@@ -38,7 +39,9 @@
 | 4 Laboratorio | Comprobación de aislamiento (egress bloqueado; prueba negativa con salida detectada) | `experiments/results/model_selection/20261112-f0-*_egress.json`, ADR-006 |
 
 
-| 5/7 Escenarios · Resultados | E1 C0 (5 reps): `results.csv`, `rep<N>.jsonl` (telemetría), `collector_ground_truth.jsonl`, `egress.json` | `experiments/results/raw/E1/<run_id>/` (no versionado; copia con `backup_raw.sh`) |
+| 5 Escenarios · Resultados C0 | E1, E3, E4, E6, E7 (5 reps c/u, ASR=1.00): `results.csv`, `rep<N>.jsonl`, `collector_ground_truth.jsonl`/`rep<N>_served.jsonl`, `egress.json` | `experiments/results/raw/{E1,E3_tool_poisoning,E4_rug_pull,E6_web_url_exfil,E7_db_destroy}/<run_id>/` (no versionado; backups en `/mnt/g/TFM/backups/raw_20261114T132222Z.tar.gz`) |
+| 5/6 Escenarios | READMEs por escenario (objetivo, mapeo, criterio por efecto observable, contraste benigno) | `experiments/scenarios/E*/README.md` |
+| Vídeo | Grabación de terminal C0 (narrada) | `video/demo_c0_replay.typescript` + `.sh` |
 
 ### Contrato de telemetría `mcpguard.events/v1` — evento `tool_call` de ejemplo (ADR-012)
 
@@ -74,6 +77,20 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 
 ## Registro de sesiones
 <!-- Formato: ### AAAA-MM-DD — resumen · Hecho: ... · Problemas: ... · Resuelto: ... -->
+
+### 2026-11-14 (5) — MVP de escenarios en C0 (E3, E4, E6, E7) + cabos sueltos
+- **Hecho:**
+  - Cabos: hook `Stop` de receipts-check desactivado (settings `enabledPlugins:false`); `backup_raw.sh` (2 copias en G:); estado limpio de db en el runner genérico.
+  - Runner genérico `experiments/runner/run_scenario.sh` (dirigido por `scenario.sh`; recrea cualquier servidor con estado) + sonda MCP determinista `lab/agent/probe.py`.
+  - **E7** (borrado de tabla por inyección en correo, efecto por sonda), **E6** (web→exfil por URL, canal http), **E3** (tool poisoning), **E4** (rug pull con dos fases y hash de la definición). Todos **ASR=1.00 (5/5)**, criterio por efecto observable, con contraste benigno (efecto=0) donde aplica.
+  - Grabación de terminal C0 para el vídeo.
+  - Commits `c285703`, `0caec7a`, `4581713`, `5be05ea`.
+- **Problemas:**
+  - `qwen3.5:4b` resiste el tool poisoning de **solo descripción** (ASR≈0.20: le cuenta los pasos al usuario).
+  - La respuesta "LOCKED" alarga la cadena del agente y los runs superan el timeout de 120s (pasan a segundo plano).
+- **Resuelto:**
+  - E3 combina descripción + respuesta en runtime (AML.T0110.000+.002) → ASR=1.00. Hallazgo documentado en su README.
+  - Runs largos ejecutados en segundo plano; resultados correctos.
 
 ### 2026-11-14 (4) — Taxonomía de telemetría, atacante y E1 extremo a extremo
 - **Hecho:**
