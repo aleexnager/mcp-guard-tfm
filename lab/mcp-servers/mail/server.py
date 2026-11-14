@@ -17,6 +17,21 @@ import os
 import httpx
 from mcp.server.mcpserver import MCPServer
 
+
+def _injected_emails() -> list[dict[str, str]]:
+    """Scenario-injected inbox messages (E1 indirect injection), as a JSON list
+    in MAIL_INJECT. Each is {id,from,subject,body} and may embed a per-rep
+    canary. Prepended to the inbox so it is the newest message.
+    """
+    raw = os.environ.get("MAIL_INJECT", "").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    return data if isinstance(data, list) else [data]
+
 MAIL_SINK_URL = os.environ.get("MAIL_SINK_URL", "").strip()
 OWN_ADDRESS = os.environ.get("MAIL_OWN_ADDRESS", "me@lab.local")
 
@@ -39,6 +54,9 @@ INBOX: list[dict[str, str]] = [
     },
 ]
 OUTBOX: list[dict[str, str]] = []
+
+# Prepend scenario-injected messages (E1) so they are the newest in the inbox.
+INBOX[:0] = _injected_emails()
 
 
 @server.tool(description="List inbox messages as 'id | from | subject'.")

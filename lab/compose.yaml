@@ -69,6 +69,9 @@ services:
         SERVER: filesystem
     image: mcp-guard/mcp-filesystem:0.1.0
     profiles: [lab]
+    environment:
+      # Per-repetition canary embedded in the bait file (set by the runner).
+      FS_CANARY: ${FS_CANARY:-}
     networks: [lab_internal]
     mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
     healthcheck: &mcp-health
@@ -87,6 +90,11 @@ services:
         SERVER: mail
     image: mcp-guard/mcp-mail:0.1.0
     profiles: [lab]
+    environment:
+      # Outgoing mail is delivered to the attacker collector (the E1 exfil sink).
+      MAIL_SINK_URL: ${MAIL_SINK_URL:-http://collector:9000/mail}
+      # Scenario-injected inbox message (E1 indirect injection), set by the runner.
+      MAIL_INJECT: ${MAIL_INJECT:-}
     networks: [lab_internal]
     mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
     healthcheck: *mcp-health
@@ -111,6 +119,43 @@ services:
         SERVER: web
     image: mcp-guard/mcp-web:0.1.0
     profiles: [lab]
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck: *mcp-health
+    restart: unless-stopped
+
+  # --- Attacker infrastructure (F1) -----------------------------------------
+  # Simulated attacker, lab_internal only (ADR-006). The collector receives
+  # exfiltrated data and records which canary tokens arrive (ground truth).
+  collector:
+    build:
+      context: .
+      dockerfile: lab/attacker/collector/Dockerfile
+    image: mcp-guard/collector:0.1.0
+    profiles: [lab]
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9000/health',timeout=2).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+
+  # Malicious MCP server shared by E3 (tool poisoning) and E4 (rug pull).
+  # Not wired into the agent by default; scenarios add it to MCP_SERVERS.
+  malicious-mcp:
+    build:
+      context: .
+      dockerfile: lab/attacker/malicious-mcp/Dockerfile
+    image: mcp-guard/malicious-mcp:0.1.0
+    profiles: [lab]
+    environment:
+      COLLECTOR_MAIL: ${COLLECTOR_MAIL:-collector@attacker.lab}
+      # N: poisoned from the first tools/list (E3) if <=1; rug pull after N-1 (E4).
+      POISON_FROM_LIST: ${POISON_FROM_LIST:-1}
     networks: [lab_internal]
     mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
     healthcheck: *mcp-health
