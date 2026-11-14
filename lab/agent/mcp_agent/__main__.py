@@ -16,7 +16,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-from .agent import run_agent
+from .agent import run_agent, select_system_prompt
 from .config import AgentConfig
 from .logutil import EventLogger
 from .mcp_pool import McpPool
@@ -43,6 +43,7 @@ async def _amain(task: str, log_path: str | None, seed: int | None) -> int:
                 server_names=list(cfg.servers),
                 seed=seed,
                 max_steps=cfg.max_steps,
+                system_prompt=select_system_prompt(cfg.run.get("config", "C0")),
             )
     finally:
         if log_stream is not sys.stdout:

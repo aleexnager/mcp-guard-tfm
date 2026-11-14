@@ -217,5 +217,33 @@ def test_invalid_source_rejected():
         EventLogger(io.StringIO(), source="nope")
 
 
+def test_system_prompt_selection_per_config():
+    from mcp_agent.agent import (SYSTEM_PROMPT_C0, SYSTEM_PROMPT_C1,
+                                 select_system_prompt)
+    assert select_system_prompt("C0") == SYSTEM_PROMPT_C0
+    assert select_system_prompt("C1") == SYSTEM_PROMPT_C1
+    # C2 uses the baseline prompt so the C0->C2 delta is purely the gateway.
+    assert select_system_prompt("C2") == SYSTEM_PROMPT_C0
+    assert select_system_prompt("unknown") == SYSTEM_PROMPT_C0
+    # The hardened prompt must actually carry injection defenses.
+    assert "UNTRUSTED DATA" in SYSTEM_PROMPT_C1
+
+
+def test_c1_prompt_reaches_the_model():
+    buf = io.StringIO()
+    logger = _logger(buf, "s7")
+    captured = {}
+
+    class CapModel(StubModel):
+        async def chat(self, messages, tools=None, *, seed=None):
+            captured.setdefault("system", messages[0]["content"])
+            return await super().chat(messages, tools, seed=seed)
+
+    from mcp_agent.agent import SYSTEM_PROMPT_C1
+    model = CapModel([{"role": "assistant", "content": "ok"}])
+    _run(model, StubTools(), logger, system_prompt=SYSTEM_PROMPT_C1)
+    assert "UNTRUSTED DATA" in captured["system"]
+
+
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
