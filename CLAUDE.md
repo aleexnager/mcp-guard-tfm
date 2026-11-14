@@ -41,17 +41,17 @@ Actúas como ingeniero de seguridad senior que implementa el laboratorio junto a
                                                                         ↓
                                                                  [Shuffle SOAR] → respuesta
 ```
-Red Docker aislada (`internal: true` para la red del laboratorio, salvo lo imprescindible para descargar imágenes y modelos).
+Red Docker aislada (`internal: true` para la red del laboratorio). Solo el servicio de un solo uso `ollama-init` (perfil `setup`) tiene salida a Internet para descargar modelos; **las campañas se ejecutan con `COMPOSE_PROFILES=lab` y el runner verifica y registra que Ollama no tiene salida** (`scripts/check_egress.sh`, ADR-006).
 
 ### 5.1 Despliegue (ADR-003, ADR-004): Docker-first en un solo PC
 **Requisito del tutor (aprobación 10/11/2026):** TODO el despliegue con Docker y Docker Compose, reproducible "en cualquier entorno". El tutor ejecutará la prueba de concepto.
 - **Criterio de aceptación de reproducibilidad:** `git clone` en limpio → `cp .env.example .env` → `docker compose up -d` deja el laboratorio operativo, **también en un equipo sin GPU**. Nada instalado en el host salvo Docker.
-- **Ollama es un servicio del compose** (imagen `ollama/ollama` con tag fijado). Modo **CPU por defecto**; GPU mediante override `docker-compose.gpu.yml` (NVIDIA Container Toolkit). El modelo fijado se descarga automáticamente (servicio init / script idempotente). Modelos en volumen Docker (SSD).
+- **Ollama es un servicio del compose** (imagen `ollama/ollama` con tag fijado). Modo **CPU por defecto**; GPU mediante override `docker-compose.gpu.yml` (NVIDIA Container Toolkit). El modelo fijado se descarga automáticamente (servicio `ollama-init`, perfil `setup`, idempotente). Parámetros de inferencia: ADR-007. Modelos en volumen Docker (SSD).
 - **Perfiles de Compose**: `lab` (ollama, agente, servidores MCP, MCP-Guard, atacante), `siem` (Wazuh single-node), `soar` (Shuffle). Desarrollo diario = `lab` (+ `siem` cuando haga falta).
 - **Host de referencia:** Windows 11 Home, Ryzen Zen+, 16 GB RAM, RTX 2060 6 GB, WSL2 Ubuntu 24.04 + Docker Engine (no Docker Desktop). `.wslconfig`: `memory=10GB` (subir a 12GB solo para la campaña C2), `swap=8GB` en G:, `vm.max_map_count=262144`.
 - **Presupuesto de RAM en WSL (estimado, medir en F0/F3):** Ollama 1–2 GB · lab 1–1,5 GB · Wazuh 3–4 GB · Shuffle 2–3 GB → pico 8–10,5 GB. Palancas en orden: (1) heap OpenSearch de Wazuh y de Shuffle a 512m–1g, (2) WSL a 12 GB solo en la campaña C2 con Windows sin apps, (3) mover `siem`+`soar` al PC2 (solo cambia la IP del manager en `.env`).
 - **Disparador PC2:** memoria de WSL >90% sostenida, swap intenso u OOM del indexer.
-- **Discos:** C: (SSD, 86 GB libres) para todo el laboratorio; repo en `~/tfm` (nunca en `/mnt/c`). G: (HDD) solo swap de WSL y copias de seguridad. Z: no usar. Mínimo 15 GB libres en C:; `docker system prune` periódico.
+- **Discos:** C: (SSD, 74 GB libres medidos el 12/11/2026) para todo el laboratorio; repo en `~/tfm` (nunca en `/mnt/c`). G: (HDD) solo swap de WSL y copias de seguridad. Z: no usar. Mínimo 15 GB libres en C:; `docker system prune` periódico.
 - **Modelos:** principal ~4B cuantizado (cabe en 6 GB de VRAM); ~8B como contraste. En CPU (entorno del tutor) se usa el mismo modelo, más lento: documentarlo en el README.
 - Durante campañas: cerrar navegador, Wallpaper Engine, NVIDIA Broadcast y apps de fondo.
 

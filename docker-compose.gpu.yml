@@ -1,0 +1,12 @@
+# GPU override (NVIDIA Container Toolkit required). Enable it in .env with:
+#   COMPOSE_FILE=compose.yaml:docker-compose.gpu.yml
+# Without it, Ollama runs on CPU (default, works on any host).
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

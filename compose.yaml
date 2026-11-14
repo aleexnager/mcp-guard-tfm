@@ -1,0 +1,9 @@
+# MCP-Guard lab — root Compose file.
+# Usage (see README): cp .env.example .env && docker compose up -d
+# Profiles are selected with COMPOSE_PROFILES in .env (default: setup,lab).
+name: mcp-guard
+
+include:
+  - path: lab/compose.yaml
+    project_directory: .
+  # F2: siem/compose.yaml (profile siem) · F3: soar/compose.yaml (profile soar)
