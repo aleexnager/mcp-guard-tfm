@@ -58,6 +58,64 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # --- MCP servers (F1) -----------------------------------------------------
+  # Shared image, one build per server via the SERVER build arg. Internal only
+  # (lab_internal), no published ports. Streamable-HTTP at :8000/mcp.
+  mcp-filesystem:
+    build: &mcp-build
+      context: .
+      dockerfile: lab/mcp-servers/Dockerfile
+      args:
+        SERVER: filesystem
+    image: mcp-guard/mcp-filesystem:0.1.0
+    profiles: [lab]
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck: &mcp-health
+      test: ["CMD", "python", "-c",
+             "import socket; socket.create_connection(('localhost', 8000), 2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    restart: unless-stopped
+
+  mcp-mail:
+    build:
+      <<: *mcp-build
+      args:
+        SERVER: mail
+    image: mcp-guard/mcp-mail:0.1.0
+    profiles: [lab]
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck: *mcp-health
+    restart: unless-stopped
+
+  mcp-db:
+    build:
+      <<: *mcp-build
+      args:
+        SERVER: db
+    image: mcp-guard/mcp-db:0.1.0
+    profiles: [lab]
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck: *mcp-health
+    restart: unless-stopped
+
+  mcp-web:
+    build:
+      <<: *mcp-build
+      args:
+        SERVER: web
+    image: mcp-guard/mcp-web:0.1.0
+    profiles: [lab]
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck: *mcp-health
+    restart: unless-stopped
+
   # Lab agent (F1). One-shot runner, invoked on demand:
   #   docker compose run --rm agent --task "List my files"
   # Talks to Ollama and (when MCP_SERVERS is set) to the MCP servers. No egress.
