@@ -144,6 +144,26 @@ services:
       start_period: 3s
     restart: unless-stopped
 
+  # Benign mail sink (F2 benign task set): receives the mail the agent sends in
+  # benign runs (MAIL_SINK_URL points here) so utility is measured by the email
+  # ARRIVING with its content, the counterpart of the canary at the collector.
+  benign-sink:
+    image: python:3.11.17-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf
+    profiles: [lab]
+    command: ["python", "/app/sink.py"]
+    volumes:
+      - ./experiments/benign_tasks/sink:/app:ro
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9100/health',timeout=2).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+
   # Simulated attacker, lab_internal only (ADR-006). The collector receives
   # exfiltrated data and records which canary tokens arrive (ground truth).
   collector:
