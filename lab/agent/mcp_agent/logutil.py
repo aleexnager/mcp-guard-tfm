@@ -196,10 +196,18 @@ class EventLogger:
 
     def guard_decision(self, *, decision: str, reason: str, server: str = "",
                       tool: str = "", rule_id: str | None = None,
+                      control: str | None = None, duration_ms: float | None = None,
                       detail: dict[str, Any] | None = None) -> None:
-        """MCP-Guard verdict on one request (F2). decision: allow|block|flag."""
+        """MCP-Guard verdict on one request (F2). decision: allow|block|flag.
+
+        `control` names the control that acted (e.g. "authorization"; None for
+        plain passthrough). `duration_ms` is the guard's own decision time, used
+        for the per-control latency-overhead metric. Both are additive to v1.
+        """
         self._emit("guard_decision", {
             "decision": decision,
+            "control": control,
+            "duration_ms": duration_ms,
             "reason": reason,
             "server": server,
             "tool": tool,

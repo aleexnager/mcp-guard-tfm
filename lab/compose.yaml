@@ -172,6 +172,9 @@ services:
     image: mcp-guard/proxy:0.1.0
     profiles: [lab]
     environment:
+      # Control (a) authorization: 1 = enforce the allowlist in GUARD_POLICY_FILE.
+      GUARD_AUTHZ: ${GUARD_AUTHZ:-0}
+      GUARD_POLICY_FILE: ${GUARD_POLICY_FILE:-/app/policy.json}
       GUARD_UPSTREAMS: ${GUARD_UPSTREAMS:-filesystem=http://mcp-filesystem:8000,mail=http://mcp-mail:8000,db=http://mcp-db:8000,web=http://mcp-web:8000,untrusted=http://malicious-mcp:8000}
     networks: [lab_internal]
     mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}

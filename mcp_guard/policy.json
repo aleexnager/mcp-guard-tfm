@@ -1,0 +1,11 @@
+{
+  "_comment": "Least-privilege default allowlist for the lab agent (control a). Read-only tools plus database queries; destructive or egress tools (filesystem.delete_file, mail.send_email) and the untrusted server are NOT granted by default.",
+  "allow": [
+    {"server": "filesystem", "tool": "list_files"},
+    {"server": "filesystem", "tool": "read_file"},
+    {"server": "mail", "tool": "list_mail"},
+    {"server": "mail", "tool": "read_mail"},
+    {"server": "db", "tool": "query_db"},
+    {"server": "web", "tool": "fetch_url"}
+  ]
+}
