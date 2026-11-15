@@ -1,0 +1,10 @@
+{
+  "_comment": "Control (e) — PROVISIONAL heuristic (see injection.py, ADR-017). scan_results: external-content tools whose RESULTS are scanned; descriptions of every tool are scanned on tools/list. mode: block|flag.",
+  "mode": "block",
+  "scan_descriptions": true,
+  "scan_results": [
+    {"server": "web", "tool": "fetch_url"},
+    {"server": "mail", "tool": "read_mail"}
+  ],
+  "max_scan_chars": 100000
+}

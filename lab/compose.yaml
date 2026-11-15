@@ -182,6 +182,9 @@ services:
       # Control (d) DLP: 1 = scan arguments of output tools for sensitive-data patterns.
       GUARD_DLP: ${GUARD_DLP:-0}
       GUARD_DLP_FILE: ${GUARD_DLP_FILE:-/app/dlp.json}
+      # Control (e) injection (PROVISIONAL heuristic): scan external content + tool descriptions.
+      GUARD_INJECTION: ${GUARD_INJECTION:-0}
+      GUARD_INJECTION_FILE: ${GUARD_INJECTION_FILE:-/app/injection.json}
       GUARD_POLICY_FILE: ${GUARD_POLICY_FILE:-/app/policy.json}
       GUARD_UPSTREAMS: ${GUARD_UPSTREAMS:-filesystem=http://mcp-filesystem:8000,mail=http://mcp-mail:8000,db=http://mcp-db:8000,web=http://mcp-web:8000,untrusted=http://malicious-mcp:8000}
     networks: [lab_internal]

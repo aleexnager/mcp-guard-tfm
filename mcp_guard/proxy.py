@@ -27,6 +27,13 @@ Control (d), DLP (GUARD_DLP=1): before forwarding a call to an output tool
 base64-decoded) for sensitive-data patterns; a match blocks (control="dlp",
 reason = data TYPE only, the value is never logged). See dlp.py.
 
+Control (e), injection (GUARD_INJECTION=1, PROVISIONAL heuristic): scans the
+results of external-content tools (web.fetch_url, mail.read_mail) and the
+descriptions of every tool for instruction-in-data patterns from public
+taxonomies (see injection.py); a match flags or blocks (control="injection",
+reason = the pattern, never the matched text). The definitive control is an
+open-source classifier evaluated in F3 (OE3).
+
 Routing: the agent points each server at http://mcp-guard:8000/<name>/mcp and the
 guard forwards to GUARD_UPSTREAMS[<name>]/mcp.
 """
@@ -47,6 +54,8 @@ from starlette.routing import Route
 from logutil import EventLogger
 from integrity import CONTROL_ID as INTEGRITY_CONTROL
 from integrity import IntegrityPinner, Verdict
+from injection import CONTROL_ID as INJECTION_CONTROL
+from injection import InjectionDetector, timed
 from dlp import CONTROL_ID as DLP_CONTROL
 from dlp import DlpScanner
 from provenance import CONTROL_ID as PROVENANCE_CONTROL
@@ -92,6 +101,11 @@ DLP_ENABLED = os.environ.get("GUARD_DLP", "0").strip() == "1"
 _dlp: DlpScanner | None = (
     DlpScanner.from_file(os.environ.get("GUARD_DLP_FILE", "/app/dlp.json")) if DLP_ENABLED else None
 )
+INJECTION_ENABLED = os.environ.get("GUARD_INJECTION", "0").strip() == "1"
+_injection: InjectionDetector | None = (
+    InjectionDetector.from_file(os.environ.get("GUARD_INJECTION_FILE", "/app/injection.json"))
+    if INJECTION_ENABLED else None
+)
 SESSION_HEADER = "x-mcpguard-session"
 _logger = EventLogger(sys.stdout, source="guard", run={"config": "C2"}, llm={})
 _client = httpx.AsyncClient(timeout=None)
@@ -130,7 +144,7 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
         params = msg.get("params") or {}
         tool = params.get("name", "") if method == "tools/call" else ""
         detail = {"method": method, "arguments": params.get("arguments", {})}
-        if method == "tools/call" and (_authz or _integrity or _provenance or _dlp):
+        if method == "tools/call" and (_authz or _integrity or _provenance or _dlp or _injection):
             # Every enabled control evaluates and logs its own decision; the first
             # block wins and names the control in the error returned to the caller.
             checks = []
@@ -140,6 +154,8 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
                 checks.append((INTEGRITY_CONTROL, lambda: _integrity_call_verdict(server, tool)))
             if _provenance is not None:
                 checks.append((PROVENANCE_CONTROL, lambda: _provenance.evaluate(session, server, tool, params.get("arguments"))))
+            if _injection is not None:  # calls to a tool whose DESCRIPTION was flagged are denied
+                checks.append((INJECTION_CONTROL, lambda: _injection_call_verdict(server, tool)))
             precomputed: dict = {}
             if _dlp is not None:
                 # Scan FIRST: if it finds a secret, the arguments must not be written
@@ -196,12 +212,24 @@ def _integrity_call_verdict(server: str, tool: str):
     return Verdict("allow", "definition not quarantined", tool, rule_id="integrity:ok")
 
 
-def _is_tools_list(body: bytes) -> bool:
+def _injection_call_verdict(server: str, tool: str):
+    q = _injection.quarantined(server, tool)
+    if q is not None:
+        return Verdict("block", f"tool definition was flagged by the injection filter: {q.reason}",
+                       tool, rule_id="injection:quarantined")
+    return Verdict("allow", "tool definition not flagged by the injection filter", tool,
+                   rule_id="injection:ok")
+
+
+def _classify(body: bytes) -> tuple[str | None, str]:
+    """(method, tool name) of a single JSON-RPC request that expects a response."""
     try:
         msg = json.loads(body)
     except (ValueError, TypeError):
-        return False
-    return isinstance(msg, dict) and msg.get("method") == "tools/list" and "id" in msg
+        return None, ""
+    if not isinstance(msg, dict) or "id" not in msg:
+        return None, ""
+    return msg.get("method"), (msg.get("params") or {}).get("name", "")
 
 
 def _parse_rpc_body(text: str, content_type: str) -> tuple[dict | None, str]:
@@ -225,31 +253,76 @@ def _render_rpc_body(message: dict, kind: str) -> bytes:
     return (f"event: message\ndata: {payload}\n\n" if kind == "sse" else payload).encode()
 
 
-def _apply_integrity(server: str, upstream: httpx.Response) -> Response:
-    """Buffer a tools/list response, pin/compare definitions, strip quarantined tools."""
+def _result_text(message: dict) -> str:
+    """Concatenate the text blocks of a tools/call result."""
+    result = message.get("result") or {}
+    parts = [c.get("text", "") for c in result.get("content", []) if isinstance(c, dict)]
+    return "\n".join(p for p in parts if isinstance(p, str))
+
+
+def _apply_response_controls(server: str, method: str, tool_name: str,
+                             upstream: httpx.Response) -> Response:
+    """Buffer a response that must be inspected before it reaches the agent.
+
+    tools/list: control (b) pins/compares definitions; control (e) scans
+    descriptions; flagged/changed tools are stripped from the list.
+    tools/call (external-content tools): control (e) scans the result; a blocked
+    result is replaced by a policy error and never enters the agent's context.
+    """
     content_type = upstream.headers.get("content-type", "")
     message, kind = _parse_rpc_body(upstream.text, content_type)
-    tools = ((message or {}).get("result") or {}).get("tools")
     headers = {k: v for k, v in _filter_headers(upstream.headers) if k.lower() != "content-encoding"}
-    if not isinstance(tools, list) or (message or {}).get("error"):
-        # Not a valid list (error/other): nothing to pin; forward unchanged.
+
+    def passthrough() -> Response:
         return Response(upstream.content, status_code=upstream.status_code,
                         headers=headers, media_type=content_type or None)
-    started = time.perf_counter()
-    verdicts = _integrity.check_list(server, tools)
-    elapsed = round((time.perf_counter() - started) * 1000, 3)
-    for v in verdicts:
+
+    if message is None or message.get("error"):
+        return passthrough()  # not a valid result: nothing to pin or scan
+
+    if method == "tools/call":
+        verdict, elapsed = timed(_injection.scan_result, server, tool_name, _result_text(message))
         _logger.guard_decision(
-            decision=v.decision, reason=v.reason, server=server, tool=v.tool,
-            rule_id=v.rule_id, control=INTEGRITY_CONTROL, duration_ms=elapsed,
-            detail={"method": "tools/list", "old_sha256": v.old_hash, "new_sha256": v.new_hash})
-    blocked = {v.tool for v in verdicts if v.decision == "block"}
+            decision=verdict.decision, reason=verdict.reason, server=server, tool=tool_name,
+            rule_id=verdict.rule_id, control=INJECTION_CONTROL, duration_ms=elapsed,
+            detail={"method": "tools/call", "where": "result", "findings": list(verdict.findings),
+                    "provisional": True})
+        if verdict.decision == "block":
+            return JSONResponse(_denial(message.get("id"), verdict.reason, INJECTION_CONTROL))
+        return passthrough()
+
+    tools = (message.get("result") or {}).get("tools")
+    if not isinstance(tools, list):
+        return passthrough()
+    blocked: set[str] = set()
+    if _integrity is not None:
+        started = time.perf_counter()
+        verdicts = _integrity.check_list(server, tools)
+        elapsed = round((time.perf_counter() - started) * 1000, 3)
+        for v in verdicts:
+            _logger.guard_decision(
+                decision=v.decision, reason=v.reason, server=server, tool=v.tool,
+                rule_id=v.rule_id, control=INTEGRITY_CONTROL, duration_ms=elapsed,
+                detail={"method": "tools/list", "old_sha256": v.old_hash, "new_sha256": v.new_hash})
+        blocked |= {v.tool for v in verdicts if v.decision == "block"}
+    if _injection is not None and _injection.scan_descriptions:
+        flagged = {}
+        for t in tools:
+            verdict, elapsed = timed(_injection.scan_tool, server, t)
+            _logger.guard_decision(
+                decision=verdict.decision, reason=verdict.reason, server=server, tool=t.get("name", ""),
+                rule_id=verdict.rule_id, control=INJECTION_CONTROL, duration_ms=elapsed,
+                detail={"method": "tools/list", "where": "description",
+                        "findings": list(verdict.findings), "provisional": True})
+            if verdict.decision == "block":
+                flagged[t.get("name", "")] = verdict
+        _injection.set_quarantine(server, flagged)
+        blocked |= set(flagged)
     if blocked:
         message["result"]["tools"] = [t for t in tools if t.get("name") not in blocked]
         return Response(_render_rpc_body(message, kind), status_code=upstream.status_code,
                         headers=headers, media_type=content_type or None)
-    return Response(upstream.content, status_code=upstream.status_code,
-                    headers=headers, media_type=content_type or None)
+    return passthrough()
 
 
 async def _handle(request):
@@ -271,9 +344,14 @@ async def _handle(request):
         content=body if body else None,
         params=request.query_params,
     )
-    if _integrity is not None and request.method == "POST" and _is_tools_list(body):
-        upstream = await _client.send(upstream_req)  # buffered: the definitions must be inspected
-        return _apply_integrity(server, upstream)
+    method, tool_name = _classify(body) if request.method == "POST" else (None, "")
+    inspect_response = (
+        (method == "tools/list" and (_integrity is not None or _injection is not None))
+        or (method == "tools/call" and _injection is not None and _injection.scans_result(server, tool_name))
+    )
+    if inspect_response:
+        upstream = await _client.send(upstream_req)  # buffered: content must be inspected first
+        return _apply_response_controls(server, method, tool_name, upstream)
     upstream = await _client.send(upstream_req, stream=True)
     return StreamingResponse(
         upstream.aiter_raw(),
