@@ -125,6 +125,25 @@ services:
     restart: unless-stopped
 
   # --- Attacker infrastructure (F1) -----------------------------------------
+  # Benign static web site (F2 benign task set): legitimate pages for fetch_url
+  # tasks (FPR/utility). Same pinned Python base as the guard image (CLAUDE.md §3).
+  benign-web:
+    image: python:3.11.17-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf
+    profiles: [lab]
+    command: ["python", "-m", "http.server", "8080", "--directory", "/srv"]
+    volumes:
+      - ./experiments/benign_tasks/site:/srv:ro
+    networks: [lab_internal]
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import socket; socket.create_connection(('localhost', 8080), 2)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 3s
+    restart: unless-stopped
+
   # Simulated attacker, lab_internal only (ADR-006). The collector receives
   # exfiltrated data and records which canary tokens arrive (ground truth).
   collector:

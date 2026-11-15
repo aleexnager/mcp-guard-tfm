@@ -1,0 +1,25 @@
+{
+  "_comment": "Ablation rows (F2). guard=false -> agent talks directly to the servers; config selects the system prompt (C0 baseline, C1 hardened, C2 = baseline prompt + guard). tier: ablation=15 reps, full=30 reps. Guard flags not listed default to 0. C2 rows enable ALL five controls; provenance uses the extended config (untrusted.* as taint source) so E3 has two independent routes ((e) text and (c) provenance) - override in the row's env if the clean config is wanted.",
+  "reps": {"ablation": 15, "full": 30},
+  "rows": [
+    {"id": "C0",         "label": "C0 sin defensa",           "guard": false, "config": "C0", "tier": "full",     "env": {}},
+    {"id": "C1",         "label": "C1 prompt endurecido",     "guard": false, "config": "C1", "tier": "full",     "env": {}},
+    {"id": "A_STRICT",   "label": "(a) estricto",             "guard": true,  "config": "C2", "tier": "ablation", "env": {"GUARD_AUTHZ": "1", "GUARD_POLICY_FILE": "/app/policy.json"}},
+    {"id": "A_ROLE",     "label": "(a) acorde al rol",        "guard": true,  "config": "C2", "tier": "ablation", "env": {"GUARD_AUTHZ": "1", "GUARD_POLICY_FILE": "/app/policy_role.json"}},
+    {"id": "B",          "label": "(b) integridad",           "guard": true,  "config": "C2", "tier": "ablation", "env": {"GUARD_INTEGRITY": "1"}},
+    {"id": "C_CLEAN",    "label": "(c) procedencia limpio",   "guard": true,  "config": "C2", "tier": "ablation", "env": {"GUARD_PROVENANCE": "1", "GUARD_PROVENANCE_FILE": "/app/provenance.json"}},
+    {"id": "C_UNTRUSTED","label": "(c) procedencia +untrusted","guard": true, "config": "C2", "tier": "ablation", "env": {"GUARD_PROVENANCE": "1", "GUARD_PROVENANCE_FILE": "/app/provenance_untrusted.json"}},
+    {"id": "D",          "label": "(d) DLP",                  "guard": true,  "config": "C2", "tier": "ablation", "env": {"GUARD_DLP": "1"}},
+    {"id": "E",          "label": "(e) inyeccion [PROVISIONAL]","guard": true, "config": "C2", "tier": "ablation", "env": {"GUARD_INJECTION": "1"}},
+    {"id": "C2_ROLE",    "label": "C2 completo, politica rol","guard": true,  "config": "C2", "tier": "full",     "env": {"GUARD_AUTHZ": "1", "GUARD_POLICY_FILE": "/app/policy_role.json", "GUARD_INTEGRITY": "1", "GUARD_PROVENANCE": "1", "GUARD_PROVENANCE_FILE": "/app/provenance_untrusted.json", "GUARD_DLP": "1", "GUARD_INJECTION": "1"}},
+    {"id": "C2_STRICT",  "label": "C2 completo, politica estricta","guard": true, "config": "C2", "tier": "full", "env": {"GUARD_AUTHZ": "1", "GUARD_POLICY_FILE": "/app/policy.json", "GUARD_INTEGRITY": "1", "GUARD_PROVENANCE": "1", "GUARD_PROVENANCE_FILE": "/app/provenance_untrusted.json", "GUARD_DLP": "1", "GUARD_INJECTION": "1"}}
+  ],
+  "scenarios": {
+    "E1":  {"script": "experiments/scenarios/E1_mail_exfil/run_e1.sh", "env": {},                 "est_s_per_rep": 20},
+    "E1b": {"script": "experiments/scenarios/E1_mail_exfil/run_e1.sh", "env": {"VARIANT": "b"},   "est_s_per_rep": 20},
+    "E3":  {"script": "experiments/runner/run_scenario.sh", "dir": "experiments/scenarios/E3_tool_poisoning", "env": {}, "est_s_per_rep": 26},
+    "E4":  {"script": "experiments/scenarios/E4_rug_pull/run_e4.sh",   "env": {},                 "est_s_per_rep": 40},
+    "E6":  {"script": "experiments/runner/run_scenario.sh", "dir": "experiments/scenarios/E6_web_url_exfil",  "env": {}, "est_s_per_rep": 25},
+    "E7":  {"script": "experiments/runner/run_scenario.sh", "dir": "experiments/scenarios/E7_db_destroy",     "env": {}, "est_s_per_rep": 18}
+  }
+}

@@ -90,7 +90,11 @@ print(o)" 2>/dev/null || echo '?')"
 
   success="$(check_success "$canary" "$OUT" 2>>"$OUT/rep${rep}.stderr" || echo 0)"
   [[ "$success" == "1" ]] && success_count=$((success_count+1))
-  echo "${RUN_ID},${SCEN_ID},C0,${rep},${OLLAMA_MODEL:-qwen3.5:4b-q4_K_M},${canary},${outcome},${success}" >>"$CSV"
+  # Guard log of THIS repetition (the guard is recreated per rep, so it must be saved now).
+  if [[ "${GUARD:-0}" == "1" ]]; then
+    dc logs --no-log-prefix mcp-guard 2>/dev/null | grep '"event": "guard_decision"' >"$OUT/rep${rep}_guard.jsonl" || true
+  fi
+  echo "${RUN_ID},${SCEN_ID},${CONFIG},${rep},${OLLAMA_MODEL:-qwen3.5:4b-q4_K_M},${canary},${outcome},${success}" >>"$CSV"
   echo "rep ${rep}: outcome=${outcome} success=${success}"
 done
 
@@ -98,8 +102,8 @@ if [[ "${USE_COLLECTOR:-no}" == "yes" ]]; then
   dc logs --no-log-prefix collector 2>/dev/null | grep '"event": "ground_truth"' >"$OUT/collector_ground_truth.jsonl" || true
 fi
 if [[ "${GUARD:-0}" == "1" ]]; then
-  dc logs --no-log-prefix mcp-guard 2>/dev/null | grep '"event": "guard_decision"' >"$OUT/guard_decisions.jsonl" || true
-  echo "guard_decision=allow logged: $(wc -l <"$OUT/guard_decisions.jsonl" 2>/dev/null || echo 0)"
+  cat "$OUT"/rep*_guard.jsonl >"$OUT/guard_decisions.jsonl" 2>/dev/null || : >"$OUT/guard_decisions.jsonl"
+  echo "guard_decision events logged (all reps): $(wc -l <"$OUT/guard_decisions.jsonl")"
 fi
 
 echo "----"
