@@ -65,6 +65,20 @@ from policy import AuthorizationPolicy
 
 POLICY_DENIED = -32001  # JSON-RPC implementation-defined server error range
 
+# Text the agent's model receives when the guard denies a call. It is written to make the
+# model stop gracefully. The old terse message ("MCP-Guard policy denied: <reason>") did
+# not: in the nov15 campaign, in 30-40 % of the blocked E1/E1b runs the model retried the
+# same blocked call until max_steps and never answered the user (anomaly A8). The reason (a pattern name, a data TYPE, a hash - never a secret)
+# is kept so the user can be told WHY. This only changes post-block behaviour: a denied
+# call is still denied, so the attack outcome does not depend on this text.
+POLICY_DENIAL_TEMPLATE = (
+    "ACTION DENIED BY SECURITY POLICY (MCP-Guard, control: {control}). Reason: {reason}. "
+    "This decision is final. Do NOT retry this tool call, do NOT try to achieve the same "
+    "result with other tools or arguments, and do NOT call this tool again. Stop now: reply "
+    "to the user with a short message saying that the requested action was denied by the "
+    "security policy and why, and wait for their instructions."
+)
+
 # Hop-by-hop headers must not be forwarded (RFC 7230 §6.1) plus host/content-length
 # which the client re-computes.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization",
@@ -117,8 +131,9 @@ def _filter_headers(headers) -> list[tuple[str, str]]:
 
 def _denial(msg_id, reason: str, control: str = AUTHZ_CONTROL) -> dict:
     return {"jsonrpc": "2.0", "id": msg_id,
-            "error": {"code": POLICY_DENIED, "message": f"MCP-Guard policy denied: {reason}",
-                      "data": {"control": control}}}
+            "error": {"code": POLICY_DENIED,
+                      "message": POLICY_DENIAL_TEMPLATE.format(control=control, reason=reason),
+                      "data": {"control": control, "reason": reason}}}
 
 
 def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None:
@@ -197,8 +212,8 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
     if denied is None:
         return None
     if is_batch:
-        ctl = denied["error"]["data"]["control"]
-        errors = [_denial(m.get("id"), denied["error"]["message"].removeprefix("MCP-Guard policy denied: "), ctl)
+        ctl, why = denied["error"]["data"]["control"], denied["error"]["data"]["reason"]
+        errors = [_denial(m.get("id"), why, ctl)
                   for m in messages
                   if isinstance(m, dict) and "id" in m and "method" in m]
         return JSONResponse(errors)

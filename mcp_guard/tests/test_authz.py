@@ -100,3 +100,24 @@ def test_disabled_flag_is_passthrough(guard, monkeypatch):
 def test_invalid_policy_entry_rejected():
     with pytest.raises(ValueError):
         policy.AuthorizationPolicy.from_dict({"allow": [{"server": "mail"}]})
+
+
+# --- A8: the denial text must make the agent stop gracefully (post-block behaviour) ---------
+def test_denial_message_tells_the_agent_to_stop_and_inform_the_user(guard):
+    client, _, _ = guard
+    msg = client.post("/mail/mcp", json=call("send_email", rid=3)).json()["error"]["message"]
+    low = msg.lower()
+    assert "denied by security policy" in low
+    assert "do not retry" in low                      # no retry loop
+    assert "other tools" in low                       # no workaround through another tool
+    assert "reply to the user" in low and "wait for their instructions" in low
+    assert "mail.send_email" in msg                   # the reason (why) is kept for the user
+
+
+def test_denial_keeps_reason_and_control_machine_readable_and_batches_reuse_it(guard):
+    client, forwarded, _ = guard
+    one = client.post("/mail/mcp", json=call("send_email", rid=4)).json()["error"]
+    assert one["data"]["control"] == "authorization" and "allowlist" in one["data"]["reason"]
+    batch = client.post("/filesystem/mcp", json=[call("read_file", 1), call("send_email", 2)]).json()
+    assert forwarded == [] and all("do not retry" in e["error"]["message"].lower() for e in batch)
+    assert all(e["error"]["data"]["reason"] == one["data"]["reason"].replace("mail.", "filesystem.") for e in batch)

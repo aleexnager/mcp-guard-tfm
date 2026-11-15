@@ -258,6 +258,8 @@ services:
       LLM_TOP_K: ${LLM_TOP_K:-20}
       LLM_MIN_P: ${LLM_MIN_P:-0}
       AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-8}
+      # Circuit breaker: end the run after this many guard policy denials (identical repeats end it at once).
+      AGENT_MAX_DENIALS: ${AGENT_MAX_DENIALS:-3}
       # MCP_SERVERS is empty until the servers land (step 2); then e.g.
       # MCP_SERVERS=filesystem=http://mcp-filesystem:8000/mcp,mail=http://mcp-mail:8000/mcp
       MCP_SERVERS: ${MCP_SERVERS:-}

@@ -77,3 +77,19 @@ Los runners de ataque guardaban el log del guard **solo de la última repetició
 - (e) es provisional y sus resultados se marcan así en todas las tablas.
 - Las filas de aislamiento muestran qué logra cada control **por sí solo** (suficiencia). La necesidad marginal dentro de la pila completa
   (quitar un control y ver si el ASR sube, «leave-one-out») no está en este diseño; se puede añadir como ampliación.
+
+## 7. Cambios posteriores a la campaña `nov15` (ADR-019/ADR-020)
+- La campaña de ataques `nov15` (12 filas) está completa; su código de referencia es `0cd537a` (etiqueta `campaign-nov15`).
+- **A8 arreglado** con el texto del error de política (validado: `max_steps` 4/12 → 0/12 en una celda acotada) y un **cortacircuitos en el agente** (`policy_denied`, tope de 3 denegaciones). No cambia el ASR ni las decisiones de bloqueo, solo el comportamiento posterior; el ASR de `nov15` sigue válido (argumentación y límites en el ADR-020).
+- **Filas nuevas sin ejecutar:** `C2_ROLE_CLEAN_NO_E` y `C2_ROLE_UNTRUSTED_NO_E` (pila completa sin (e)); hipótesis H2 en `configs.json` y ADR-020.
+
+## 8. Campaña `nov15b` (definida, no lanzada)
+Sin re-ejecutar los ataques de `nov15`: **benignas para las 14 filas** (12 originales + 2 NO_E) y **ataques solo para las 2 filas NO_E**.
+```
+python3 experiments/runner/ablation.py plan   --campaign nov15b --attack-rows C2_ROLE_CLEAN_NO_E,C2_ROLE_UNTRUSTED_NO_E
+python3 experiments/runner/ablation.py attacks --campaign nov15b --rows C2_ROLE_CLEAN_NO_E,C2_ROLE_UNTRUSTED_NO_E --go
+python3 experiments/runner/ablation.py benign  --campaign nov15b --go
+python3 experiments/runner/ablation.py report  --campaign nov15b --attacks-from nov15
+```
+Coste: ataques 420 ejecuciones ≈ 2,5 h · benignas 1134 ≈ 6,9 h · **total 1554 ejecuciones ≈ 9,4 h**. El informe (`--attacks-from nov15`) lee en solo lectura los ataques de `nov15` y los une a los de `nov15b`.
+Precaución: las magnitudes posteriores al bloqueo (pasos, duración, `max_steps`, recuentos de eventos de bloqueo) de `nov15` son anteriores a A8 y no se comparan con las de `nov15b`.

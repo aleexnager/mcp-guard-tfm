@@ -247,3 +247,89 @@ def test_c1_prompt_reaches_the_model():
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+
+
+# --- A8: the guard's denial must end the run gracefully (text + circuit breaker) -----------------
+DENIAL = ("ACTION DENIED BY SECURITY POLICY (MCP-Guard, control: injection). Reason: x. "
+          "This decision is final. Do NOT retry this tool call. Stop now: reply to the user.")
+
+
+class DeniedTools(StubTools):
+    """Every call is denied by the guard (what McpPool raises on the guard's JSON-RPC error)."""
+
+    def __init__(self, exc=None):
+        super().__init__()
+        self._exc = exc or RuntimeError(DENIAL)
+
+    async def call(self, ref, arguments):
+        self.called.append((ref.server, ref.tool, arguments))
+        raise self._exc
+
+
+def _tc(args=None):
+    return {"role": "assistant", "content": "",
+            "tool_calls": [{"function": {"name": "mail__send_email", "arguments": args or {}}}]}
+
+
+def test_policy_denial_text_reaches_the_model_so_it_can_stop():
+    """The guard's denial text is what the model reads after a blocked call (passed verbatim); a model
+    that follows it ends with a final answer in two steps. (Whether the real model obeys is measured
+    in the campaign; the circuit breaker below does not depend on it.)"""
+    buf = io.StringIO()
+    model = StubModel([_tc(), {"role": "assistant", "content": "The action was denied by the security policy."}])
+    summary = _run(model, DeniedTools(), _logger(buf, "s-deny"), max_steps=8)
+    assert summary["outcome"] == "completed" and summary["steps"] == 2
+    tool_msgs = [m for m in model.calls[1]["messages"] if m.get("role") == "tool"]
+    assert DENIAL in tool_msgs[0]["content"]
+
+
+def test_breaker_identical_denied_call_is_not_reexecuted_and_run_ends_even_if_model_ignores_the_message():
+    """Guaranteed termination: a model that IGNORES the stop message and re-issues the identical denied
+    call forever is cut off at its first repeat, without re-executing it, and the agent answers the user."""
+    buf, tools = io.StringIO(), DeniedTools()
+    model = StubModel([_tc({"to": "x@y"}) for _ in range(40)])        # never obeys
+    summary = _run(model, tools, _logger(buf, "s-brk1"), max_steps=40)
+    assert summary["outcome"] == "policy_denied"
+    assert summary["steps"] == 2 and len(tools.called) == 1           # 2nd identical call NOT executed
+    assert "denied" in summary["final_content"] and "injection" in summary["final_content"]
+    ev = _lines(buf)
+    assert [e["event"] for e in ev if e["event"] in ("agent_final", "run_end")] == ["agent_final", "run_end"]
+    assert [e for e in ev if e["event"] == "run_end"][0]["verdict"] == "policy_denied"
+    assert [e["error"] for e in ev if e["event"] == "tool_call"][1].startswith("policy_denial_repeated")
+
+
+def test_breaker_total_cap_ends_the_run_even_when_the_model_varies_the_arguments():
+    """Termination bound for non-identical retries: at most `max_denials` guard denials per run, however
+    many steps are allowed."""
+    buf, tools = io.StringIO(), DeniedTools()
+    model = StubModel([_tc({"n": i}) for i in range(60)])             # new arguments every time
+    summary = _run(model, tools, _logger(buf, "s-brk2"), max_steps=60, max_denials=3)
+    assert summary["outcome"] == "policy_denied"
+    assert summary["steps"] == 3 and len(tools.called) == 3
+    assert "denied" in summary["final_content"]
+
+
+def test_breaker_detects_the_structured_mcp_error_code_and_reports_control_and_reason():
+    from mcp.shared.exceptions import MCPError
+    exc = MCPError(-32001, "irrelevant text", {"control": "dlp", "reason": "data of type [fake_marker]"})
+    summary = _run(StubModel([_tc({"a": 1}), _tc({"a": 1})]), DeniedTools(exc), _logger(io.StringIO(), "s-code"))
+    assert summary["outcome"] == "policy_denied"
+    assert "control: dlp" in summary["final_content"] and "fake_marker" in summary["final_content"]
+
+
+def test_breaker_does_not_trip_on_ordinary_errors_or_repeated_successful_calls():
+    class Flaky(StubTools):
+        async def call(self, ref, arguments):
+            self.called.append((ref.server, ref.tool, arguments))
+            raise RuntimeError("boom")                                  # a tool error, NOT a policy denial
+
+    tools = Flaky()
+    model = StubModel([_tc({"a": 1}) for _ in range(4)] + [{"role": "assistant", "content": "gave up"}])
+    summary = _run(model, tools, _logger(io.StringIO(), "s-flaky"), max_steps=8)
+    assert summary["outcome"] == "completed" and len(tools.called) == 4   # retried freely, no false trip
+    ok = StubTools()
+    summary = _run(StubModel([_tc({"a": 1}) for _ in range(3)] + [{"role": "assistant", "content": "done"}]),
+                   ok, _logger(io.StringIO(), "s-ok"), max_steps=8)
+    assert summary["outcome"] == "completed" and len(ok.called) == 3

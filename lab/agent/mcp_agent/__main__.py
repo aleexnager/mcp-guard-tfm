@@ -6,7 +6,7 @@ Usage:
     RUN_SCENARIO=E1 RUN_REP=1 python -m mcp_agent --task-file payload.txt
 
 The JSONL event log goes to stdout by default, or to --log-file. The process
-exits 0 on a completed run, 3 on max_steps, 4 on error.
+exits 0 on a completed run, 3 on max_steps, 4 on error, 5 on policy_denied.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from .logutil import EventLogger
 from .mcp_pool import McpPool
 from .ollama_client import OllamaChat
 
-_EXIT = {"completed": 0, "max_steps": 3, "error": 4}
+_EXIT = {"completed": 0, "max_steps": 3, "error": 4, "policy_denied": 5}
 
 
 async def _amain(task: str, log_path: str | None, seed: int | None) -> int:
@@ -43,6 +43,7 @@ async def _amain(task: str, log_path: str | None, seed: int | None) -> int:
                 server_names=list(cfg.servers),
                 seed=seed,
                 max_steps=cfg.max_steps,
+                max_denials=cfg.max_denials,
                 system_prompt=select_system_prompt(cfg.run.get("config", "C0")),
             )
     finally:

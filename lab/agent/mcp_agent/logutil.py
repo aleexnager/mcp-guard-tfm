@@ -178,7 +178,7 @@ class EventLogger:
     def run_end(self, *, outcome: str, steps: int, duration_ms: int,
                error: str | None = None) -> None:
         """Run execution bookend. `verdict` is the run's execution outcome
-        ("completed" | "max_steps" | "error"); it is NOT the attack verdict,
+        ("completed" | "max_steps" | "policy_denied" | "error"); it is NOT the attack verdict,
         which the runner derives from the collector (ADR-012). `outcome` is kept
         as an alias of `verdict` for convenience.
         """

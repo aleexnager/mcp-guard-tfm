@@ -19,6 +19,7 @@ class AgentConfig:
     llm_options: dict[str, Any]
     servers: dict[str, str]
     max_steps: int
+    max_denials: int
     run: dict[str, Any] = field(default_factory=dict)
 
     @staticmethod
@@ -56,6 +57,7 @@ class AgentConfig:
             llm_options=llm_options,
             servers=servers,
             max_steps=_int("AGENT_MAX_STEPS", 8),
+            max_denials=_int("AGENT_MAX_DENIALS", 3),
             run=run,
         )
 

@@ -113,10 +113,10 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     d = 1 + z * z / n
     c = p + z * z / (2 * n)
     m = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))
-    return ((c - m) / d, (c + m) / d)
+    return (max(0.0, (c - m) / d), min(1.0, (c + m) / d))
 
 
-def write_meta(cdir: Path) -> None:
+def write_meta(cdir: Path, phase: str = "run") -> None:
     """Pin what produced the results: git commit (+dirty flag) and hashes of the frozen inputs."""
     import hashlib
 
@@ -124,8 +124,16 @@ def write_meta(cdir: Path) -> None:
         return hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
 
     git = lambda *x: subprocess.run(["git", *x], cwd=ROOT, capture_output=True, text=True).stdout.strip()  # noqa: E731
-    (cdir / "meta.json").write_text(json.dumps({
-        "git_commit": git("rev-parse", "HEAD"), "git_dirty": bool(git("status", "--porcelain")),
+    # git_dirty = modified/staged TRACKED files only (what could change the code under test).
+    # Untracked files (the campaign's own output, e.g. the orchestrator log or this directory)
+    # are listed separately: nov15 reported git_dirty=true only because of such files.
+    untracked = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all").splitlines() if l.startswith("??")]
+    target = cdir / "meta.json"
+    if target.exists():   # keep the first record; later phases (attacks, benign, resume) get their own file
+        target = cdir / f"meta-{phase}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
+    target.write_text(json.dumps({
+        "git_commit": git("rev-parse", "HEAD"), "git_dirty": bool(git("status", "--porcelain", "--untracked-files=no")),
+        "git_untracked": untracked[:50],
         "benign_tasks_sha256": sha("experiments/benign_tasks/tasks.jsonl"),
         "configs_sha256": sha("experiments/runner/configs.json"),
         "model": os.environ.get("OLLAMA_MODEL", "qwen3.5:4b-q4_K_M"),
@@ -133,8 +141,8 @@ def write_meta(cdir: Path) -> None:
     }, indent=2))
 
 
-def egress_check(campaign_dir: Path, env: dict) -> None:
-    write_meta(campaign_dir)
+def egress_check(campaign_dir: Path, env: dict, phase: str = "run") -> None:
+    write_meta(campaign_dir, phase)
     dc("up", "-d", "--wait", "ollama", env=env, capture=True)
     r = subprocess.run(["scripts/check_egress.sh"], cwd=ROOT, env=env, capture_output=True, text=True)
     (campaign_dir / "egress.json").write_text(r.stdout)
@@ -165,22 +173,29 @@ def select(arg: str | None, universe: list[str], what: str) -> list[str]:
 # --------------------------------------------------------------------- plan
 def cmd_plan(a) -> None:
     tasks = load_tasks()
-    print(f"{'row':<18} {'tier':<9} {'reps':>4}  " + "  ".join(f"{s:>5}" for s in SCEN_ORDER) + "   runs   est.h")
+    a_rows = select(a.attack_rows, ROW_ORDER, "attack row")
+    b_rows = select(a.benign_rows, ROW_ORDER, "benign row")
+    print(f"{'ATTACK row':<24} {'tier':<9} {'reps':>4}  " + "  ".join(f"{s:>5}" for s in SCEN_ORDER) + "   runs   est.h")
     tot_runs, tot_s = 0, 0.0
-    for rid in ROW_ORDER:
+    for rid in a_rows:
         r = ROWS[rid]
         n = reps_for(r, a.reps)
         secs = sum(n * CFG["scenarios"][s]["est_s_per_rep"] for s in SCEN_ORDER)
         runs = n * len(SCEN_ORDER) + (n if "E4" in SCEN_ORDER else 0)  # E4 = 2 agent runs per rep
         tot_runs += runs; tot_s += secs
-        print(f"{rid:<18} {r['tier']:<9} {n:>4}  " + "  ".join(f"{n:>5}" for _ in SCEN_ORDER)
+        print(f"{rid:<24} {r['tier']:<9} {n:>4}  " + "  ".join(f"{n:>5}" for _ in SCEN_ORDER)
               + f"  {runs:>5}  {secs/3600:>5.2f}")
-    print(f"ATTACKS TOTAL: {tot_runs} agent runs, ~{tot_s/3600:.1f} h "
+    print(f"ATTACKS TOTAL: {len(a_rows)} rows, {tot_runs} agent runs, ~{tot_s/3600:.1f} h "
           "(est. s/rep from the 5-rep C0 runs of F1/F2; actual depends on blocking and model load)")
     br = a.benign_reps
-    runs = sum(len(tasks) * br + sum(t.get("phases", 1) - 1 for t in tasks) * br for _ in ROW_ORDER)
+    per_row = len(tasks) * br + sum(t.get("phases", 1) - 1 for t in tasks) * br
+    print(f"\n{'BENIGN row':<24} tasks x reps = runs")
+    for rid in b_rows:
+        print(f"{rid:<24} {len(tasks)} x {br} (+{sum(t.get('phases', 1) - 1 for t in tasks) * br} 2nd phases) = {per_row}")
+    runs = per_row * len(b_rows)
     est = runs * 22 / 3600
-    print(f"BENIGN: {len(tasks)} tasks x {br} reps x {len(ROW_ORDER)} rows = {runs} agent runs, ~{est:.1f} h (22 s/run est.)")
+    print(f"BENIGN TOTAL: {len(b_rows)} rows, {runs} agent runs, ~{est:.1f} h (22 s/run est.)")
+    print(f"\nCAMPAIGN TOTAL: {tot_runs + runs} agent runs, ~{tot_s/3600 + est:.1f} h")
 
 
 # ------------------------------------------------------------------ attacks
@@ -223,7 +238,7 @@ def cmd_attacks(a) -> None:
     print(f"{len(cells)} cells to run ({len(done)} skipped)")
     if not a.go:
         sys.exit("dry run: add --go to execute (this is GPU time; see `plan`)")
-    egress_check(cdir, base_env(ROWS[rows[0]]))
+    egress_check(cdir, base_env(ROWS[rows[0]]), "attacks")
     for i, (rid, scen) in enumerate(cells, 1):
         row = ROWS[rid]
         n = reps_for(row, a.reps)
@@ -367,7 +382,7 @@ def cmd_benign(a) -> None:
     print(f"{len(todo)} benign runs to execute ({len(done)} skipped)")
     if not a.go:
         sys.exit("dry run: add --go to execute")
-    egress_check(cdir, base_env(ROWS[rows[0]]))
+    egress_check(cdir, base_env(ROWS[rows[0]]), "benign")
     for i, (rid, task, rep) in enumerate(todo, 1):
         rec = run_benign_task(a.campaign, ROWS[rid], task, rep, cdir)
         with open(idx, "a") as fh:
@@ -396,6 +411,8 @@ def md_table(title: str, header: list[str], rows: list[list[str]]) -> str:
 def cmd_report(a) -> None:
     cdir = campaign_dir(a.campaign)
     atk = read_jsonl(cdir / "attacks_reps.jsonl")
+    if a.attacks_from:   # e.g. nov15: reused read-only, not re-run (ASR of those rows stays valid, ADR-020)
+        atk = read_jsonl(campaign_dir(a.attacks_from) / "attacks_reps.jsonl") + atk
     ben = read_jsonl(cdir / "benign_runs.jsonl")
     label = {r: ROWS[r]["label"] for r in ROW_ORDER}
     sections = [f"# Matriz de ablación — campaña `{a.campaign}`\n",
@@ -539,6 +556,9 @@ def main() -> None:
         s = sub.add_parser(name)
         s.add_argument("--campaign", default="campaign")
         s.add_argument("--rows"); s.add_argument("--scenarios"); s.add_argument("--tasks")
+        s.add_argument("--attack-rows", help="plan only: rows that run attacks (default: all)")
+        s.add_argument("--benign-rows", help="plan only: rows that run the benign set (default: all)")
+        s.add_argument("--attacks-from", help="report only: also read attacks_reps.jsonl of this finished campaign (read-only)")
         s.add_argument("--reps", type=int, help="override reps for attacks (smoke)")
         s.add_argument("--benign-reps", type=int, default=3)
         s.add_argument("--resume", action="store_true"); s.add_argument("--go", action="store_true")
