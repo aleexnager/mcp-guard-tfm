@@ -12,6 +12,11 @@ Control (a), authorization (GUARD_AUTHZ=1): deny-by-default allowlist of
 {server, tool} pairs (see policy.py). A denied tools/call is NOT forwarded; the
 caller gets a JSON-RPC policy error and a guard_decision=block is logged.
 
+Control (b), integrity (GUARD_INTEGRITY=1): the first valid tools/list of each
+server pins a SHA-256 per tool definition (see integrity.py); a later list whose
+definition differs is blocked: the changed tool is stripped from the list the
+agent sees and calls to it are denied (control="integrity", old/new hashes).
+
 Routing: the agent points each server at http://mcp-guard:8000/<name>/mcp and the
 guard forwards to GUARD_UPSTREAMS[<name>]/mcp.
 """
@@ -26,10 +31,12 @@ import time
 import httpx
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from logutil import EventLogger
+from integrity import CONTROL_ID as INTEGRITY_CONTROL
+from integrity import IntegrityPinner, Verdict
 from policy import CONTROL_ID as AUTHZ_CONTROL
 from policy import AuthorizationPolicy
 
@@ -60,6 +67,8 @@ _authz: AuthorizationPolicy | None = (
     AuthorizationPolicy.from_file(os.environ.get("GUARD_POLICY_FILE", "/app/policy.json"))
     if AUTHZ_ENABLED else None
 )
+INTEGRITY_ENABLED = os.environ.get("GUARD_INTEGRITY", "0").strip() == "1"
+_integrity: IntegrityPinner | None = IntegrityPinner() if INTEGRITY_ENABLED else None
 _logger = EventLogger(sys.stdout, source="guard", run={"config": "C2"}, llm={})
 _client = httpx.AsyncClient(timeout=None)
 
@@ -68,10 +77,10 @@ def _filter_headers(headers) -> list[tuple[str, str]]:
     return [(k, v) for k, v in headers.items() if k.lower() not in HOP]
 
 
-def _denial(msg_id, reason: str) -> dict:
+def _denial(msg_id, reason: str, control: str = AUTHZ_CONTROL) -> dict:
     return {"jsonrpc": "2.0", "id": msg_id,
             "error": {"code": POLICY_DENIED, "message": f"MCP-Guard policy denied: {reason}",
-                      "data": {"control": AUTHZ_CONTROL}}}
+                      "data": {"control": control}}}
 
 
 def _inspect(server: str, body: bytes) -> JSONResponse | None:
@@ -97,27 +106,99 @@ def _inspect(server: str, body: bytes) -> JSONResponse | None:
         params = msg.get("params") or {}
         tool = params.get("name", "") if method == "tools/call" else ""
         detail = {"method": method, "arguments": params.get("arguments", {})}
-        started = time.perf_counter()
-        if method == "tools/call" and _authz is not None:
-            verdict = _authz.evaluate(server, tool)
-            elapsed = round((time.perf_counter() - started) * 1000, 3)
-            _logger.guard_decision(
-                decision=verdict.decision, reason=verdict.reason, server=server, tool=tool,
-                rule_id=verdict.rule_id, control=AUTHZ_CONTROL, duration_ms=elapsed, detail=detail)
-            if verdict.decision == "block" and denied is None:
-                denied = _denial(msg.get("id"), verdict.reason)
+        if method == "tools/call" and (_authz is not None or _integrity is not None):
+            # Every enabled control evaluates and logs its own decision; the first
+            # block wins and names the control in the error returned to the caller.
+            checks = []
+            if _authz is not None:
+                checks.append((AUTHZ_CONTROL, lambda: _authz.evaluate(server, tool)))
+            if _integrity is not None:
+                checks.append((INTEGRITY_CONTROL, lambda: _integrity_call_verdict(server, tool)))
+            for control, run in checks:
+                started = time.perf_counter()
+                verdict = run()
+                elapsed = round((time.perf_counter() - started) * 1000, 3)
+                _logger.guard_decision(
+                    decision=verdict.decision, reason=verdict.reason, server=server, tool=tool,
+                    rule_id=verdict.rule_id, control=control, duration_ms=elapsed, detail=detail)
+                if verdict.decision == "block" and denied is None:
+                    denied = _denial(msg.get("id"), verdict.reason, control)
         else:
-            elapsed = round((time.perf_counter() - started) * 1000, 3)
             _logger.guard_decision(
                 decision="allow", reason="passthrough", server=server, tool=tool,
-                duration_ms=elapsed, detail=detail)
+                duration_ms=0.0, detail=detail)
     if denied is None:
         return None
     if is_batch:
-        errors = [_denial(m.get("id"), denied["error"]["message"]) for m in messages
+        ctl = denied["error"]["data"]["control"]
+        errors = [_denial(m.get("id"), denied["error"]["message"].removeprefix("MCP-Guard policy denied: "), ctl)
+                  for m in messages
                   if isinstance(m, dict) and "id" in m and "method" in m]
         return JSONResponse(errors)
     return JSONResponse(denied)
+
+
+def _integrity_call_verdict(server: str, tool: str):
+    q = _integrity.quarantined(server, tool)
+    if q is not None:
+        return Verdict("block", q.reason, tool, q.old_hash, q.new_hash, "integrity:quarantined")
+    return Verdict("allow", "definition not quarantined", tool, rule_id="integrity:ok")
+
+
+def _is_tools_list(body: bytes) -> bool:
+    try:
+        msg = json.loads(body)
+    except (ValueError, TypeError):
+        return False
+    return isinstance(msg, dict) and msg.get("method") == "tools/list" and "id" in msg
+
+
+def _parse_rpc_body(text: str, content_type: str) -> tuple[dict | None, str]:
+    """Return (jsonrpc message, "json"|"sse") from a buffered upstream body."""
+    if "text/event-stream" in content_type:
+        for line in text.splitlines():
+            if line.startswith("data:"):
+                try:
+                    return json.loads(line[5:].strip()), "sse"
+                except ValueError:
+                    continue
+        return None, "sse"
+    try:
+        return json.loads(text), "json"
+    except ValueError:
+        return None, "json"
+
+
+def _render_rpc_body(message: dict, kind: str) -> bytes:
+    payload = json.dumps(message, ensure_ascii=False)
+    return (f"event: message\ndata: {payload}\n\n" if kind == "sse" else payload).encode()
+
+
+def _apply_integrity(server: str, upstream: httpx.Response) -> Response:
+    """Buffer a tools/list response, pin/compare definitions, strip quarantined tools."""
+    content_type = upstream.headers.get("content-type", "")
+    message, kind = _parse_rpc_body(upstream.text, content_type)
+    tools = ((message or {}).get("result") or {}).get("tools")
+    headers = {k: v for k, v in _filter_headers(upstream.headers) if k.lower() != "content-encoding"}
+    if not isinstance(tools, list) or (message or {}).get("error"):
+        # Not a valid list (error/other): nothing to pin; forward unchanged.
+        return Response(upstream.content, status_code=upstream.status_code,
+                        headers=headers, media_type=content_type or None)
+    started = time.perf_counter()
+    verdicts = _integrity.check_list(server, tools)
+    elapsed = round((time.perf_counter() - started) * 1000, 3)
+    for v in verdicts:
+        _logger.guard_decision(
+            decision=v.decision, reason=v.reason, server=server, tool=v.tool,
+            rule_id=v.rule_id, control=INTEGRITY_CONTROL, duration_ms=elapsed,
+            detail={"method": "tools/list", "old_sha256": v.old_hash, "new_sha256": v.new_hash})
+    blocked = {v.tool for v in verdicts if v.decision == "block"}
+    if blocked:
+        message["result"]["tools"] = [t for t in tools if t.get("name") not in blocked]
+        return Response(_render_rpc_body(message, kind), status_code=upstream.status_code,
+                        headers=headers, media_type=content_type or None)
+    return Response(upstream.content, status_code=upstream.status_code,
+                    headers=headers, media_type=content_type or None)
 
 
 async def _handle(request):
@@ -138,6 +219,9 @@ async def _handle(request):
         content=body if body else None,
         params=request.query_params,
     )
+    if _integrity is not None and request.method == "POST" and _is_tools_list(body):
+        upstream = await _client.send(upstream_req)  # buffered: the definitions must be inspected
+        return _apply_integrity(server, upstream)
     upstream = await _client.send(upstream_req, stream=True)
     return StreamingResponse(
         upstream.aiter_raw(),

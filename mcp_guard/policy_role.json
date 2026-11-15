@@ -1,0 +1,10 @@
+{
+  "_comment": "Profile 2, 'acorde al rol' (docs/rol-agente.md, ADR-013): grants every tool/server an attack abuses, so contextual controls (b)-(e), not (a), have to stop them.",
+  "allow": [
+    {"server": "filesystem", "tool": "*"},
+    {"server": "mail", "tool": "*"},
+    {"server": "db", "tool": "query_db"},
+    {"server": "web", "tool": "fetch_url"},
+    {"server": "untrusted", "tool": "*"}
+  ]
+}
