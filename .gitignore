@@ -7,3 +7,6 @@ __pycache__/
 experiments/results/raw/
 ollama_models/
 .DS_Store
+
+# Per-cell runner logs of ablation campaigns (the aggregated attacks_reps.jsonl is versioned)
+experiments/results/ablation/*/*.runner.log

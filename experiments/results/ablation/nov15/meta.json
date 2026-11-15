@@ -1,0 +1,8 @@
+{
+  "git_commit": "0cd537af1901554ea5718da13ef71cf0cf0d50dd",
+  "git_dirty": true,
+  "benign_tasks_sha256": "5b6e72fd619982f4cd050ba17c3295d5927ea2bac8ad9ddead3ed8b3184c18fc",
+  "configs_sha256": "1c6ada90904d13fe2e877a870e2f3f38a32ee9a0fe0c4da06e00faaf0c40d2ff",
+  "model": "qwen3.5:4b-q4_K_M",
+  "started": "2026-11-15T11:55:18Z"
+}
