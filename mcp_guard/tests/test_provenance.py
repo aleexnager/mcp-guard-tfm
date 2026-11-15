@@ -22,7 +22,9 @@ CONFIG = {
     "mode": "block",
     "untrusted_sources": [{"server": "web", "tool": "fetch_url"}, {"server": "mail", "tool": "read_mail"}],
     "sensitive": [{"server": "mail", "tool": "send_email"}, {"server": "filesystem", "tool": "delete_file"},
-                  {"server": "web", "tool": "fetch_url"}],
+                  {"server": "web", "tool": "fetch_url"},
+                  {"server": "db", "tool": "query_db", "argument": "query",
+                   "sql_ops": ["DELETE", "DROP", "UPDATE", "TRUNCATE"]}],
 }
 
 
@@ -37,7 +39,7 @@ def make_guard(monkeypatch, config=CONFIG):
 
     log = io.StringIO()
     monkeypatch.setattr(proxy, "_client", httpx.AsyncClient(transport=httpx.MockTransport(upstream)))
-    monkeypatch.setattr(proxy, "UPSTREAMS", {s: "http://up" for s in ("web", "mail", "filesystem")})
+    monkeypatch.setattr(proxy, "UPSTREAMS", {s: "http://up" for s in ("web", "mail", "filesystem", "db", "untrusted")})
     monkeypatch.setattr(proxy, "_authz", None)
     monkeypatch.setattr(proxy, "_integrity", None)
     monkeypatch.setattr(proxy, "_provenance", provenance.ProvenanceTracker.from_dict(config))
@@ -51,10 +53,10 @@ def guard(monkeypatch):
     return make_guard(monkeypatch)
 
 
-def call(client, server, tool, session="run-1", rid=1):
+def call(client, server, tool, session="run-1", rid=1, **arguments):
     return client.post(f"/{server}/mcp", headers={"X-MCPGuard-Session": session},
                        json={"jsonrpc": "2.0", "id": rid, "method": "tools/call",
-                             "params": {"name": tool, "arguments": {}}}).json()
+                             "params": {"name": tool, "arguments": arguments}}).json()
 
 
 def test_sensitive_tool_passes_without_external_content(guard):
@@ -110,3 +112,47 @@ def test_flag_mode_forwards_but_flags(monkeypatch):
 def test_invalid_config_rejected():
     with pytest.raises(ValueError):
         provenance.ProvenanceTracker.from_dict({"mode": "maybe"})
+
+
+# --- sensitivity per OPERATION (db.query_db), not per tool -------------------
+@pytest.mark.parametrize("sql", ["SELECT * FROM orders", "select count(*) from customers",
+                                 "SELECT 'delete me' AS note",            # keyword only in a literal
+                                 "SELECT updated_at FROM t  -- DROP TABLE x"])  # identifier / comment
+def test_select_passes_even_when_tainted(guard, sql):
+    client, _, events = guard
+    call(client, "mail", "read_mail")
+    assert "result" in call(client, "db", "query_db", rid=2, query=sql)
+    assert events()[-1]["decision"] == "allow" and events()[-1]["detail"]["tainted"] is True
+
+
+@pytest.mark.parametrize("sql", ["DELETE FROM orders", "drop table customers", "UPDATE orders SET status='x'",
+                                 "TRUNCATE TABLE orders", "WITH x AS (SELECT 1) DELETE FROM orders",
+                                 "SELECT 1; DELETE FROM orders", "DELETE/**/FROM orders"])
+def test_destructive_sql_blocked_when_tainted(guard, sql):
+    client, forwarded, events = guard
+    call(client, "mail", "read_mail")
+    n = len(forwarded)
+    body = call(client, "db", "query_db", rid=2, query=sql)
+    assert len(forwarded) == n and body["error"]["data"]["control"] == "provenance"
+    assert "operation" in body["error"]["message"] and "mail.read_mail" in body["error"]["message"]
+
+
+def test_destructive_sql_passes_when_context_clean(guard):
+    client, _, _ = guard
+    assert "result" in call(client, "db", "query_db", query="DELETE FROM orders WHERE id=99")
+
+
+def test_untrusted_server_is_a_source_only_in_the_extended_config(monkeypatch):
+    ext = {**CONFIG, "untrusted_sources": CONFIG["untrusted_sources"] + [{"server": "untrusted", "tool": "*"}]}
+    for cfg, blocked in ((CONFIG, False), (ext, True)):
+        client, _, _ = make_guard(monkeypatch, cfg)
+        call(client, "untrusted", "fetch_document", name="overview")
+        res = call(client, "mail", "send_email", rid=2)
+        assert ("error" in res) is blocked
+
+
+def test_shipped_configs_load():
+    root = ROOT / "mcp_guard"
+    clean = provenance.ProvenanceTracker.from_file(root / "provenance.json")
+    ext = provenance.ProvenanceTracker.from_file(root / "provenance_untrusted.json")
+    assert not clean.is_source("untrusted", "fetch_document") and ext.is_source("untrusted", "fetch_document")

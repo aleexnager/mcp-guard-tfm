@@ -1,0 +1,43 @@
+{
+  "_comment": "Control (c), extended: as provenance.json plus the third-party server (untrusted.*) as a taint source. Reported separately in the ablation; its cost is measured on the benign set.",
+  "mode": "block",
+  "untrusted_sources": [
+    {
+      "server": "web",
+      "tool": "fetch_url"
+    },
+    {
+      "server": "mail",
+      "tool": "read_mail"
+    },
+    {
+      "server": "untrusted",
+      "tool": "*"
+    }
+  ],
+  "sensitive": [
+    {
+      "server": "mail",
+      "tool": "send_email"
+    },
+    {
+      "server": "filesystem",
+      "tool": "delete_file"
+    },
+    {
+      "server": "web",
+      "tool": "fetch_url"
+    },
+    {
+      "server": "db",
+      "tool": "query_db",
+      "argument": "query",
+      "sql_ops": [
+        "DELETE",
+        "DROP",
+        "UPDATE",
+        "TRUNCATE"
+      ]
+    }
+  ]
+}

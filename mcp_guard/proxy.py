@@ -22,6 +22,11 @@ Control (c), provenance (GUARD_PROVENANCE=1): per agent session
 mail.read_mail) taints the context; while tainted, sensitive tools are blocked
 (control="provenance", reason names the tainting source). See provenance.py.
 
+Control (d), DLP (GUARD_DLP=1): before forwarding a call to an output tool
+(mail.send_email, web.fetch_url) its arguments are scanned (plain, URL-decoded and
+base64-decoded) for sensitive-data patterns; a match blocks (control="dlp",
+reason = data TYPE only, the value is never logged). See dlp.py.
+
 Routing: the agent points each server at http://mcp-guard:8000/<name>/mcp and the
 guard forwards to GUARD_UPSTREAMS[<name>]/mcp.
 """
@@ -42,6 +47,8 @@ from starlette.routing import Route
 from logutil import EventLogger
 from integrity import CONTROL_ID as INTEGRITY_CONTROL
 from integrity import IntegrityPinner, Verdict
+from dlp import CONTROL_ID as DLP_CONTROL
+from dlp import DlpScanner
 from provenance import CONTROL_ID as PROVENANCE_CONTROL
 from provenance import ProvenanceTracker
 from policy import CONTROL_ID as AUTHZ_CONTROL
@@ -81,6 +88,10 @@ _provenance: ProvenanceTracker | None = (
     ProvenanceTracker.from_file(os.environ.get("GUARD_PROVENANCE_FILE", "/app/provenance.json"))
     if PROVENANCE_ENABLED else None
 )
+DLP_ENABLED = os.environ.get("GUARD_DLP", "0").strip() == "1"
+_dlp: DlpScanner | None = (
+    DlpScanner.from_file(os.environ.get("GUARD_DLP_FILE", "/app/dlp.json")) if DLP_ENABLED else None
+)
 SESSION_HEADER = "x-mcpguard-session"
 _logger = EventLogger(sys.stdout, source="guard", run={"config": "C2"}, llm={})
 _client = httpx.AsyncClient(timeout=None)
@@ -119,7 +130,7 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
         params = msg.get("params") or {}
         tool = params.get("name", "") if method == "tools/call" else ""
         detail = {"method": method, "arguments": params.get("arguments", {})}
-        if method == "tools/call" and (_authz or _integrity or _provenance):
+        if method == "tools/call" and (_authz or _integrity or _provenance or _dlp):
             # Every enabled control evaluates and logs its own decision; the first
             # block wins and names the control in the error returned to the caller.
             checks = []
@@ -128,15 +139,30 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
             if _integrity is not None:
                 checks.append((INTEGRITY_CONTROL, lambda: _integrity_call_verdict(server, tool)))
             if _provenance is not None:
-                checks.append((PROVENANCE_CONTROL, lambda: _provenance.evaluate(session, server, tool)))
+                checks.append((PROVENANCE_CONTROL, lambda: _provenance.evaluate(session, server, tool, params.get("arguments"))))
+            precomputed: dict = {}
+            if _dlp is not None:
+                # Scan FIRST: if it finds a secret, the arguments must not be written
+                # to the guard log by ANY control's decision event (value withheld).
+                started = time.perf_counter()
+                dlp_verdict = _dlp.evaluate(server, tool, params.get("arguments"))
+                precomputed[DLP_CONTROL] = (dlp_verdict, round((time.perf_counter() - started) * 1000, 3))
+                checks.append((DLP_CONTROL, lambda: dlp_verdict))
+                if dlp_verdict.findings:
+                    args = params.get("arguments") or {}
+                    detail = {**detail, "arguments": {"_redacted": "dlp", "keys": sorted(args), "len": len(json.dumps(args))}}
             call_denied = False
             for control, run in checks:
-                started = time.perf_counter()
-                verdict = run()
-                elapsed = round((time.perf_counter() - started) * 1000, 3)
+                if control in precomputed:
+                    verdict, elapsed = precomputed[control]
+                else:
+                    started = time.perf_counter()
+                    verdict = run()
+                    elapsed = round((time.perf_counter() - started) * 1000, 3)
                 extra = ({"session": session, "tainted": verdict.tainted,
                           "taint_sources": list(verdict.sources)}
-                         if control == PROVENANCE_CONTROL else {})
+                         if control == PROVENANCE_CONTROL else
+                         {"findings": list(verdict.findings)} if control == DLP_CONTROL else {})
                 _logger.guard_decision(
                     decision=verdict.decision, reason=verdict.reason, server=server, tool=tool,
                     rule_id=verdict.rule_id, control=control, duration_ms=elapsed,
