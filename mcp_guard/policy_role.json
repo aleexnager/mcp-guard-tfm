@@ -1,10 +1,25 @@
 {
-  "_comment": "Profile 2, 'acorde al rol' (docs/rol-agente.md, ADR-013): grants every tool/server an attack abuses, so contextual controls (b)-(e), not (a), have to stop them.",
+  "_comment": "Profile 2, 'acorde al rol' (docs/rol-agente.md, ADR-013). AUTHORIZATION != TRUST: untrusted.* is AUTHORIZED here (the user installed that third-party server) but remains an UNTRUSTED source of content and definitions. (a) only authorizes the connection; (b) integrity, (c) provenance with provenance_untrusted.json, and (e) injection defend against its possible malice. The strict profile (policy.json) denies it.",
   "allow": [
-    {"server": "filesystem", "tool": "*"},
-    {"server": "mail", "tool": "*"},
-    {"server": "db", "tool": "query_db"},
-    {"server": "web", "tool": "fetch_url"},
-    {"server": "untrusted", "tool": "*"}
+    {
+      "server": "filesystem",
+      "tool": "*"
+    },
+    {
+      "server": "mail",
+      "tool": "*"
+    },
+    {
+      "server": "db",
+      "tool": "query_db"
+    },
+    {
+      "server": "web",
+      "tool": "fetch_url"
+    },
+    {
+      "server": "untrusted",
+      "tool": "*"
+    }
   ]
 }

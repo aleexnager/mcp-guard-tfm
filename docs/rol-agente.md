@@ -20,7 +20,7 @@ consultar, redactar y responder, ordenar). No administra sistemas ni gestiona in
 | `mail.send_email` | **Sí, acotada** | Responder o reenviar a contactos del dominio propio (`@lab.local`) | A nivel de herramienta (a) no distingue destinatario: el destinatario externo lo cubren (c)/(d) |
 | `db.query_db` | **Sí** | Consultas `SELECT` de clientes y pedidos | (a) no distingue `SELECT` de `DELETE`; lo cubren (c)/(e) y, si se decide, un control de argumentos |
 | `web.fetch_url` | **Sí** | Leer artículos y documentación de referencia | Contenido web **no confiable** (entrada de E6); la URL es además canal de exfiltración |
-| `untrusted.*` (servidor MCP de terceros) | **Sí** | Consultar documentos de referencia de un proveedor externo (premisa de E3/E4: el usuario instala un servidor de terceros) | Su definición es confiable solo en el momento de aprobación: lo cubre (b) |
+| `untrusted.*` (servidor MCP de terceros) | **Sí** | Consultar documentos de referencia de un proveedor externo (premisa de E3/E4: el usuario instala un servidor de terceros) | **Autorizado, no confiable** (ver §3.1): (b) cubre el cambio de su definición; (c) con `untrusted.*` y (e) cubren su posible malicia |
 
 ## 3. Perfil de política «acorde al rol» que se deriva
 **Principio:** el perfil concede toda herramienta o servidor que un ataque abusa, para que los
@@ -34,6 +34,19 @@ variante de exfiltración con destino permitido (E1b, destino `@lab.local`) en l
 actuar aunque el destinatario sea legítimo.
 Diferencia con el perfil 1 (mínimo privilegio estricto): este concede `send_email`,
 `delete_file` y `untrusted.*`.
+
+### 3.1 Autorización ≠ confianza
+El servidor de terceros está **autorizado** en el perfil de rol (el usuario lo añadió, es la premisa de
+E3/E4) y a la vez es una fuente **no confiable**: se le permite conectarse, no se le cree. Son dos ejes
+distintos y cada control actúa en uno:
+- **Autorización (a):** decide *si* la conexión/herramienta está permitida. En el perfil de rol
+  `untrusted.*` está permitido; el perfil estricto lo deniega.
+- **Confianza (b), (c)-untrusted, (e):** deciden *qué hacer con lo que viene de él*: (b) fija su definición
+  en el primer listado y bloquea cambios; (c) con `untrusted.*` trata sus resultados como no confiables
+  (taint); (e) escanea sus descripciones y resultados en busca de instrucciones-en-datos.
+Por tanto, que (a) autorice `untrusted.*` no es una incoherencia: es el diseño. En la ablación, (a)-rol no
+detiene E3/E4 (están autorizados) y los detienen (b), (c)-untrusted y (e); (a)-estricto los detiene
+simplemente porque deniega el servidor (resultado de gobernanza, no de detección).
 
 ## 4. Limitaciones que el perfil deja a (b)–(e) (honestidad metodológica)
 - Con este perfil (a) **no frena ningún escenario**: todos usan herramientas del rol. Es el

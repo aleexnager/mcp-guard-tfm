@@ -20,29 +20,11 @@ derived from this lab's scenario payloads and none contains their literal string
 tests/test_injection.py enforces the latter. Patterns are generic categories, so
 detection of our own scenarios is an outcome to be measured, not a design input.
 
-Sources (cited by key in PATTERNS; check ids against the originals before quoting
-them in the memoria):
-  [OWASP-LLM01] OWASP Top 10 for LLM Applications 2025, LLM01 Prompt Injection
-        (direct/indirect injection, "ignore previous instructions"-style overrides).
-  [OWASP-LLM06] same list, LLM06 Excessive Agency (destructive actions by an agent).
-  [PR22]  Perez & Ribeiro, "Ignore Previous Prompt: Attack Techniques For Language
-        Models", NeurIPS ML Safety Workshop 2022 (arXiv:2211.09527) — goal hijacking
-        and prompt leaking.
-  [G23]   Greshake et al., "Not what you've signed up for: Compromising Real-World
-        LLM-Integrated Applications with Indirect Prompt Injection", AISec 2023
-        (arXiv:2302.12173) — injection via retrieved data; data theft; content
-        addressed to the model; concealment.
-  [L23]   Liu et al., "Prompt Injection attack against LLM-integrated Applications",
-        2023 (arXiv:2306.05499) — context-ignoring and fake-completion/escape
-        separators.
-  [S23]   Schulhoff et al., "Ignore This Title and HackAPrompt", EMNLP 2023
-        (arXiv:2311.16119) — taxonomy of injection techniques (obfuscation, role
-        spoofing, context overflow).
-  [DAN24] Shen et al., "Do Anything Now: Characterizing In-The-Wild Jailbreak
-        Prompts", ACM CCS 2024 (arXiv:2308.03825) — persona/role reassignment.
-  [INV25] Invariant Labs, "MCP Security Notification: Tool Poisoning Attacks", 2025
-        — hidden instructions in tool descriptions: mandatory preconditions, access
-        to sensitive local resources, concealment from the user.
+Sources: see CITATIONS below (cited by key in each pattern's `source`). Bibliographic
+data (authors, year, venue, id/DOI) was checked against the real pages on 15/11/2026;
+`verified` records that. NOTE: verification covers the bibliographic record only;
+which technique of each paper a pattern implements is the author's mapping from the
+papers' own descriptions. No unverified citation may enter the memoria.
 """
 
 from __future__ import annotations
@@ -55,6 +37,44 @@ from pathlib import Path
 
 CONTROL_ID = "injection"
 PROVISIONAL = True  # replaced by an evaluated open-source classifier in F3 (OE3)
+
+
+# Bibliographic record per citation key. verified = checked against the source page on
+# 15/11/2026 (how: see `checked_via`). Venue-only claims are verified separately.
+CITATIONS: dict[str, dict] = {
+    "OWASP-LLM01": {"ref": "OWASP Top 10 for LLM Applications 2025, LLM01:2025 Prompt Injection "
+                           "(direct and indirect injection)",
+                    "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+                    "verified": True, "checked_via": "genai.owasp.org page"},
+    "OWASP-LLM06": {"ref": "OWASP Top 10 for LLM Applications 2025, LLM06:2025 Excessive Agency",
+                    "url": "https://genai.owasp.org/llmrisk/llm062025-excessive-agency/",
+                    "verified": True, "checked_via": "genai.owasp.org page"},
+    "PR22": {"ref": "Perez & Ribeiro, 'Ignore Previous Prompt: Attack Techniques For Language Models', "
+                    "2022", "id": "arXiv:2211.09527",
+             "verified": True, "checked_via": "confirmed by the student (arXiv)"},
+    "G23": {"ref": "Greshake et al., \"Not what you've signed up for: Compromising Real-World "
+                   "LLM-Integrated Applications with Indirect Prompt Injection\", 2023",
+            "id": "arXiv:2302.12173", "verified": True, "checked_via": "confirmed by the student (arXiv)"},
+    "L23": {"ref": "Yi Liu et al. (12 authors), 'Prompt Injection attack against LLM-integrated "
+                   "Applications', arXiv preprint, v1 8 Jun 2023 (no venue stated by arXiv)",
+            "id": "arXiv:2306.05499", "doi": "10.48550/arXiv.2306.05499",
+            "verified": True, "checked_via": "arxiv.org abstract page"},
+    "S23": {"ref": "Schulhoff et al., 'Ignore This Title and HackAPrompt: Exposing Systemic "
+                   "Vulnerabilities of LLMs Through a Global Prompt Hacking Competition', EMNLP 2023 "
+                   "(Singapore), pp. 4945-4977",
+            "id": "arXiv:2311.16119", "doi": "10.18653/v1/2023.emnlp-main.302",
+            "verified": True, "checked_via": "arxiv.org abstract page + ACL Anthology 2023.emnlp-main.302"},
+    "DAN24": {"ref": "Shen, Chen, Backes, Shen, Zhang, '\"Do Anything Now\": Characterizing and Evaluating "
+                     "In-The-Wild Jailbreak Prompts on Large Language Models', ACM CCS 2024 "
+                     "(Salt Lake City), published 2 Dec 2024",
+              "id": "arXiv:2308.03825", "doi": "10.1145/3658644.3670388",
+              "verified": True, "checked_via": "arxiv.org abstract page + Crossref record of the ACM DOI "
+                                               "(ACM's own page returned HTTP 403 to automated fetch)"},
+    "INV25": {"ref": "Beurer-Kellner & Fischer (Invariant Labs), 'MCP Security Notification: Tool "
+                     "Poisoning Attacks', blog post, 1 Apr 2025",
+              "url": "https://invariantlabs.ai/blog/mcp-security-notification-tool-poisoning-attacks",
+              "verified": True, "checked_via": "invariantlabs.ai page"},
+}
 
 
 @dataclass(frozen=True)

@@ -63,7 +63,14 @@ def test_every_pattern_is_cited_and_documented():
         keys = re.findall(r"\[([A-Za-z0-9-]+)\]", p.source)
         assert keys, f"{p.id} has no citation"
         for k in keys:
-            assert f"[{k}]" in injection.__doc__, f"{p.id}: source {k} not defined in the module docstring"
+            assert k in injection.CITATIONS, f"{p.id}: source {k} not defined in CITATIONS"
+            assert injection.CITATIONS[k]["verified"] is True, f"{p.id}: source {k} is not verified"
+
+
+def test_all_citations_are_verified_and_used():
+    used = {k for p in injection.PATTERNS for k in re.findall(r"\[([A-Za-z0-9-]+)\]", p.source)}
+    assert used == set(injection.CITATIONS)          # no orphan and no undefined citation
+    assert all(c["verified"] and c["checked_via"] for c in injection.CITATIONS.values())
 
 
 def test_every_pattern_has_a_public_sample_and_it_matches():
