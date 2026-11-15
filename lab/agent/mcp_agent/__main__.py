@@ -32,7 +32,7 @@ async def _amain(task: str, log_path: str | None, seed: int | None) -> int:
         llm_ctx = {"model": cfg.model, "seed": seed, **cfg.llm_options}
         logger = EventLogger(log_stream, run=cfg.run, llm=llm_ctx)
         model = OllamaChat(cfg.ollama_host, cfg.model, cfg.llm_options)
-        async with McpPool(cfg.servers) as pool:
+        async with McpPool(cfg.servers, session_id=logger.session_id) as pool:
             summary = await run_agent(
                 task=task,
                 model=model,

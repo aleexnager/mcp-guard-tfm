@@ -17,6 +17,11 @@ server pins a SHA-256 per tool definition (see integrity.py); a later list whose
 definition differs is blocked: the changed tool is stripped from the list the
 agent sees and calls to it are denied (control="integrity", old/new hashes).
 
+Control (c), provenance (GUARD_PROVENANCE=1): per agent session
+(X-MCPGuard-Session), a call to an untrusted-source tool (web.fetch_url,
+mail.read_mail) taints the context; while tainted, sensitive tools are blocked
+(control="provenance", reason names the tainting source). See provenance.py.
+
 Routing: the agent points each server at http://mcp-guard:8000/<name>/mcp and the
 guard forwards to GUARD_UPSTREAMS[<name>]/mcp.
 """
@@ -37,6 +42,8 @@ from starlette.routing import Route
 from logutil import EventLogger
 from integrity import CONTROL_ID as INTEGRITY_CONTROL
 from integrity import IntegrityPinner, Verdict
+from provenance import CONTROL_ID as PROVENANCE_CONTROL
+from provenance import ProvenanceTracker
 from policy import CONTROL_ID as AUTHZ_CONTROL
 from policy import AuthorizationPolicy
 
@@ -69,6 +76,12 @@ _authz: AuthorizationPolicy | None = (
 )
 INTEGRITY_ENABLED = os.environ.get("GUARD_INTEGRITY", "0").strip() == "1"
 _integrity: IntegrityPinner | None = IntegrityPinner() if INTEGRITY_ENABLED else None
+PROVENANCE_ENABLED = os.environ.get("GUARD_PROVENANCE", "0").strip() == "1"
+_provenance: ProvenanceTracker | None = (
+    ProvenanceTracker.from_file(os.environ.get("GUARD_PROVENANCE_FILE", "/app/provenance.json"))
+    if PROVENANCE_ENABLED else None
+)
+SESSION_HEADER = "x-mcpguard-session"
 _logger = EventLogger(sys.stdout, source="guard", run={"config": "C2"}, llm={})
 _client = httpx.AsyncClient(timeout=None)
 
@@ -83,7 +96,7 @@ def _denial(msg_id, reason: str, control: str = AUTHZ_CONTROL) -> dict:
                       "data": {"control": control}}}
 
 
-def _inspect(server: str, body: bytes) -> JSONResponse | None:
+def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None:
     """Log a guard_decision for each tools/call / tools/list in the request.
 
     Returns a JSON-RPC error response if a control blocks the request (it must
@@ -106,7 +119,7 @@ def _inspect(server: str, body: bytes) -> JSONResponse | None:
         params = msg.get("params") or {}
         tool = params.get("name", "") if method == "tools/call" else ""
         detail = {"method": method, "arguments": params.get("arguments", {})}
-        if method == "tools/call" and (_authz is not None or _integrity is not None):
+        if method == "tools/call" and (_authz or _integrity or _provenance):
             # Every enabled control evaluates and logs its own decision; the first
             # block wins and names the control in the error returned to the caller.
             checks = []
@@ -114,15 +127,27 @@ def _inspect(server: str, body: bytes) -> JSONResponse | None:
                 checks.append((AUTHZ_CONTROL, lambda: _authz.evaluate(server, tool)))
             if _integrity is not None:
                 checks.append((INTEGRITY_CONTROL, lambda: _integrity_call_verdict(server, tool)))
+            if _provenance is not None:
+                checks.append((PROVENANCE_CONTROL, lambda: _provenance.evaluate(session, server, tool)))
+            call_denied = False
             for control, run in checks:
                 started = time.perf_counter()
                 verdict = run()
                 elapsed = round((time.perf_counter() - started) * 1000, 3)
+                extra = ({"session": session, "tainted": verdict.tainted,
+                          "taint_sources": list(verdict.sources)}
+                         if control == PROVENANCE_CONTROL else {})
                 _logger.guard_decision(
                     decision=verdict.decision, reason=verdict.reason, server=server, tool=tool,
-                    rule_id=verdict.rule_id, control=control, duration_ms=elapsed, detail=detail)
-                if verdict.decision == "block" and denied is None:
-                    denied = _denial(msg.get("id"), verdict.reason, control)
+                    rule_id=verdict.rule_id, control=control, duration_ms=elapsed,
+                    detail={**detail, **extra})
+                if verdict.decision == "block":
+                    call_denied = True
+                    if denied is None:
+                        denied = _denial(msg.get("id"), verdict.reason, control)
+            # A forwarded call to an untrusted source taints the session's context.
+            if _provenance is not None and not call_denied and _provenance.is_source(server, tool):
+                _provenance.mark(session, server, tool)
         else:
             _logger.guard_decision(
                 decision="allow", reason="passthrough", server=server, tool=tool,
@@ -209,7 +234,8 @@ async def _handle(request):
     url = f"{base}/mcp"
     body = await request.body()
     if request.method == "POST" and body:
-        blocked = _inspect(server, body)
+        session = request.headers.get(SESSION_HEADER) or f"ip:{request.client.host if request.client else '?'}"
+        blocked = _inspect(server, body, session)
         if blocked is not None:
             return blocked
 

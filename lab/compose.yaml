@@ -176,6 +176,9 @@ services:
       GUARD_AUTHZ: ${GUARD_AUTHZ:-0}
       # Control (b) integrity: 1 = pin SHA-256 of tool definitions, block on change.
       GUARD_INTEGRITY: ${GUARD_INTEGRITY:-0}
+      # Control (c) provenance: 1 = taint the session after untrusted content, block sensitive tools.
+      GUARD_PROVENANCE: ${GUARD_PROVENANCE:-0}
+      GUARD_PROVENANCE_FILE: ${GUARD_PROVENANCE_FILE:-/app/provenance.json}
       GUARD_POLICY_FILE: ${GUARD_POLICY_FILE:-/app/policy.json}
       GUARD_UPSTREAMS: ${GUARD_UPSTREAMS:-filesystem=http://mcp-filesystem:8000,mail=http://mcp-mail:8000,db=http://mcp-db:8000,web=http://mcp-web:8000,untrusted=http://malicious-mcp:8000}
     networks: [lab_internal]

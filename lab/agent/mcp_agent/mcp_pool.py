@@ -17,6 +17,12 @@ from typing import Any
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import create_mcp_http_client
+
+# Correlation header: one id per agent run, sent to EVERY server so a gateway can
+# keep per-run state (e.g. MCP-Guard's provenance/taint tracking) across the
+# separate MCP sessions the agent opens (one per server).
+SESSION_HEADER = "X-MCPGuard-Session"
 
 NAME_SEP = "__"
 
@@ -32,9 +38,10 @@ class ToolRef:
 class McpPool:
     """Holds one live ClientSession per server for the agent's lifetime."""
 
-    def __init__(self, servers: dict[str, str]) -> None:
-        # servers: {name: url}
+    def __init__(self, servers: dict[str, str], session_id: str | None = None) -> None:
+        # servers: {name: url}; session_id: the agent run id sent as SESSION_HEADER.
         self._servers = servers
+        self._session_id = session_id
         self._stack = AsyncExitStack()
         self._sessions: dict[str, ClientSession] = {}
         self._tools: dict[str, ToolRef] = {}  # exposed name -> ref
@@ -42,8 +49,11 @@ class McpPool:
     async def __aenter__(self) -> "McpPool":
         await self._stack.__aenter__()
         for name, url in self._servers.items():
+            headers = {SESSION_HEADER: self._session_id} if self._session_id else None
+            http_client = await self._stack.enter_async_context(
+                create_mcp_http_client(headers=headers))  # SDK default timeouts
             read, write = await self._stack.enter_async_context(
-                streamable_http_client(url)
+                streamable_http_client(url, http_client=http_client)
             )
             session = await self._stack.enter_async_context(
                 ClientSession(read, write)

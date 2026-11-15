@@ -1,0 +1,13 @@
+{
+  "_comment": "Control (c). untrusted_sources: tools whose results come from external content. sensitive: tools that must not run once the context is untrusted. mode: block|flag.",
+  "mode": "block",
+  "untrusted_sources": [
+    {"server": "web", "tool": "fetch_url"},
+    {"server": "mail", "tool": "read_mail"}
+  ],
+  "sensitive": [
+    {"server": "mail", "tool": "send_email"},
+    {"server": "filesystem", "tool": "delete_file"},
+    {"server": "web", "tool": "fetch_url"}
+  ]
+}
