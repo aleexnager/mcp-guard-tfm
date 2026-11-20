@@ -10,3 +10,5 @@ ollama_models/
 
 # Per-cell runner logs of ablation campaigns (the aggregated attacks_reps.jsonl is versioned)
 experiments/results/ablation/*/*.runner.log
+# Derived per-campaign CSVs (regenerable with ablation.py report); report.md is versioned
+experiments/results/ablation/*/*.csv
