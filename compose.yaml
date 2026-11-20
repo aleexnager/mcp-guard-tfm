@@ -8,4 +8,5 @@ include:
     project_directory: .
   - path: siem/compose.yaml          # F2/OE4: Wazuh single-node (profile siem)
     project_directory: .
-  # F3: soar/compose.yaml (profile soar)
+  - path: soar/compose.yaml          # F3/OE4 layer 4: Shuffle SOAR (profile soar)
+    project_directory: .

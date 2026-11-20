@@ -108,7 +108,7 @@ services:
       - ./siem/wazuh/decoders/mcpguard_decoders.xml:/wazuh-config-mount/etc/decoders/mcpguard_decoders.xml:ro
       # The guard's guard_decision events (written by mcp-guard, GUARD_LOG_FILE).
       - ./runtime/guard-logs:/var/log/mcpguard:ro
-    networks: [siem]
+    networks: [siem, soar]   # `soar`: integratord posts alerts to the Shuffle webhook
 
   wazuh.dashboard:
     image: wazuh/wazuh-dashboard:${WAZUH_VERSION:-4.14.10}

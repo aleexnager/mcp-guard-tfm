@@ -1,0 +1,142 @@
+# SOAR (OE4 layer 4): Shuffle, profile `soar`. Pinned to Shuffle 2.3.0 (ADR-024), with its own OpenSearch 3.2.0.
+# Derived from the official Shuffle docker-compose (AGPL-3.0). Secrets come from the git-ignored .env
+# (run scripts/gen_secrets.sh). Ports only on 127.0.0.1.
+#
+#   docker compose --profile siem --profile soar up -d     # Wazuh + Shuffle (+ the lab for the end-to-end test)
+#
+# SECURITY NOTE (accepted for the isolated lab, ADR-024): backend and orborus mount /var/run/docker.sock (Shuffle runs
+# every app as a container); that is root-equivalent on the host. A production deployment would use a socket proxy.
+
+services:
+  shuffle-opensearch:
+    image: opensearchproject/opensearch:3.2.0
+    profiles: [soar]
+    hostname: shuffle-opensearch
+    restart: unless-stopped
+    environment:
+      OPENSEARCH_JAVA_OPTS: "-Xms${SHUFFLE_OPENSEARCH_HEAP:-2g} -Xmx${SHUFFLE_OPENSEARCH_HEAP:-2g}"
+      bootstrap.memory_lock: "true"
+      DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI: "true"
+      cluster.initial_master_nodes: shuffle-opensearch
+      cluster.routing.allocation.disk.threshold_enabled: "false"
+      cluster.name: shuffle-cluster
+      node.name: shuffle-opensearch
+      node.store.allow_mmap: "false"
+      discovery.seed_hosts: shuffle-opensearch
+      OPENSEARCH_INITIAL_ADMIN_PASSWORD: ${SHUFFLE_OPENSEARCH_PASSWORD:-StrongShufflePassword321!}
+    mem_limit: ${SHUFFLE_OPENSEARCH_MEM_LIMIT:-4g}
+    ulimits:
+      memlock: {soft: -1, hard: -1}
+      nofile: {soft: 65536, hard: 65536}
+    volumes:
+      - shuffle-database:/usr/share/opensearch/data
+    networks: [soar]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk -u admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  shuffle-backend:
+    image: ghcr.io/shuffle/shuffle-backend:2.3.0
+    profiles: [soar]
+    hostname: shuffle-backend
+    restart: unless-stopped
+    depends_on:
+      shuffle-opensearch:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5001:5001"
+    env_file: [./soar/shuffle.env]
+    environment:
+      SHUFFLE_OPENSEARCH_USERNAME: admin
+      SHUFFLE_OPENSEARCH_PASSWORD: ${SHUFFLE_OPENSEARCH_PASSWORD:-StrongShufflePassword321!}
+      SHUFFLE_DEFAULT_USERNAME: ${SHUFFLE_DEFAULT_USERNAME:-admin}
+      SHUFFLE_DEFAULT_PASSWORD: ${SHUFFLE_DEFAULT_PASSWORD:-}
+      SHUFFLE_DEFAULT_APIKEY: ${SHUFFLE_DEFAULT_APIKEY:-}
+      SHUFFLE_ENCRYPTION_MODIFIER: ${SHUFFLE_ENCRYPTION_MODIFIER:-}
+    mem_limit: ${SHUFFLE_BACKEND_MEM_LIMIT:-1g}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./runtime/shuffle/apps:/shuffle-apps:z
+      - ./runtime/shuffle/files:/shuffle-files:z
+    networks: [soar]
+
+  shuffle-frontend:
+    image: ghcr.io/shuffle/shuffle-frontend:2.3.0
+    profiles: [soar]
+    hostname: shuffle-frontend
+    restart: unless-stopped
+    depends_on: [shuffle-backend]
+    ports:
+      - "127.0.0.1:3001:80"
+    environment:
+      BACKEND_HOSTNAME: shuffle-backend
+    mem_limit: ${SHUFFLE_FRONTEND_MEM_LIMIT:-512m}
+    networks: [soar]
+
+  shuffle-orborus:
+    image: ghcr.io/shuffle/shuffle-orborus:2.3.0
+    profiles: [soar]
+    hostname: shuffle-orborus
+    restart: unless-stopped
+    depends_on: [shuffle-backend]
+    env_file: [./soar/shuffle.env]
+    environment:
+      SHUFFLE_APP_SDK_TIMEOUT: "300"
+      ENVIRONMENT_NAME: Shuffle
+      ORG_ID: Shuffle
+      BASE_URL: http://shuffle-backend:5001
+      DOCKER_API_VERSION: "1.44"
+      SHUFFLE_STATS_DISABLED: "true"
+      SHUFFLE_LOGS_DISABLED: "true"
+      # The upstream compose sets SHUFFLE_SWARM_CONFIG=run (Docker Swarm). This host runs plain Docker (swarm inactive): with it
+      # Orborus never dispatches a worker ("This node is not a swarm manager"). Empty = standalone Docker mode.
+      SHUFFLE_SWARM_CONFIG: ""
+      # Network the workers/apps are created in (default "shuffle_swarm_executions" does not exist here). Without this the
+      # worker lands on Docker's default bridge and cannot resolve `shuffle-backend`. The compose network is <project>_soar.
+      SHUFFLE_SWARM_NETWORK_NAME: ${COMPOSE_PROJECT_NAME:-mcp-guard}_soar
+      # Attach every worker (and so its app containers, which share the worker's network) to the compose network, where
+      # `shuffle-backend`, `mcp-guard` and `soc-sink` resolve. Default is Docker's bridge, where none of them does.
+      SHUFFLE_DEFAULT_NETWORK_ATTACH: ${COMPOSE_PROJECT_NAME:-mcp-guard}_soar
+      # Fixed UUID: the backend elects ONE Orborus leader by UUID; a random one makes every restart wait for the old lease.
+      SHUFFLE_ORBORUS_UUID: 5ec0de99-9a4d-4b1e-8c3f-2d7e6f1a0b01
+      # On cgroup v2 hosts (WSL2, recent Linux) Orborus cannot discover its own container id and falls back to the name
+      # "shuffle-orborus"; if the real name differs it cannot inspect its own networks and creates workers on Docker's
+      # default bridge, where `shuffle-backend` does not resolve. Give it the real container name.
+      ORBORUS_CONTAINER_NAME: ${COMPOSE_PROJECT_NAME:-mcp-guard}-shuffle-orborus-1
+      CLEANUP: "false"
+      SHUFFLE_WORKER_IMAGE: ghcr.io/shuffle/shuffle-worker:2.3.0
+    mem_limit: ${SHUFFLE_ORBORUS_MEM_LIMIT:-512m}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    security_opt:
+      - seccomp:unconfined
+    networks: [soar]
+
+  # Lab analyst-notification endpoint: the workflow POSTs here; it records when each notification was received.
+  soc-sink:
+    image: python:3.11.17-slim-bookworm@sha256:f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf
+    profiles: [soar]
+    hostname: soc-sink
+    command: ["python", "/app/sink.py"]
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9300:9300"
+    volumes:
+      - ./soar/notify-sink:/app:ro
+    mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
+    networks: [soar]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9300/health',timeout=2).status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+networks:
+  soar:
+    driver: bridge   # Shuffle needs Internet on first use (app images/definitions); also reached by the guard and the Wazuh manager
+
+volumes:
+  shuffle-database:

@@ -49,7 +49,7 @@ from typing import Any, TextIO
 SCHEMA = "mcpguard.events/v1"
 SOURCES = ("agent", "guard", "collector")
 EVENTS = ("run_start", "tool_call", "agent_final", "run_end",
-          "guard_decision", "ground_truth")
+          "guard_decision", "guard_admin", "ground_truth")
 
 # Arguments are the security-relevant field (they carry exfiltration payloads in
 # E1/E6), so they are capped high. Results can be large file dumps and are
@@ -253,6 +253,18 @@ class EventLogger:
             "rule_id": rule_id,
             "detail": redact_arguments(detail),
         }, session_id=session_id, run=run)
+
+    def guard_admin(self, *, action: str, status: str, session_id: str, reason: str = "",
+                    requested_by: str = "", alert_id: str = "") -> None:
+        """Administrative action on the gateway (OE4 layer 4): action = isolate | revoke, status = the outcome
+        (isolated | already_isolated | revoked | not_isolated). The envelope `session_id` is the TARGET agent
+        session, so SIEM alerts and the agent's own events line up. Additive to v1 (no token or secret is ever
+        written)."""
+        # NOTE: `action` and `status` are STATIC field names in Wazuh (their rule tags do not see JSON-decoded values),
+        # so the event uses admin_action / admin_status.
+        self._emit("guard_admin", {"admin_action": action, "admin_status": status, "reason": reason[:300],
+                                   "requested_by": requested_by[:100], "alert_id": alert_id[:100],
+                                   "guard_instance": self.session_id}, session_id=session_id)
 
     def ground_truth(self, *, canary: str, channel: str, received: bool = True,
                     raw: str = "", detail: dict[str, Any] | None = None) -> None:

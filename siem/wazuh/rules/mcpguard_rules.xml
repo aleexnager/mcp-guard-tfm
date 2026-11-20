@@ -87,6 +87,46 @@
     <group>mcpguard_block,atlas,AML.T0053,</group>
   </rule>
 
+  <!-- Layer 4 (SOAR response). Calls denied because the session was ISOLATED by the SOAR: informational alerts that prove
+       the response is effective. NOT in group mcpguard_block on purpose: they must neither re-trigger the correlation rule
+       (100170) nor loop back into Shuffle (the integration only forwards the detection rules). -->
+  <rule id="100155" level="8">
+    <if_sid>100101</if_sid>
+    <field name="control">^session_isolation$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: call from an ISOLATED agent session denied - $(server).$(tool) (response in effect) [session $(session_id)]</description>
+    <group>mcpguard_isolation,</group>
+  </rule>
+
+  <!-- Audit of the admin API (event guard_admin): who isolated / revoked which session, and when.
+       The event uses admin_action/admin_status because `action` and `status` are STATIC field names in Wazuh. -->
+  <rule id="100180" level="9">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_admin$</field>
+    <field name="admin_action">^isolate$</field>
+    <field name="admin_status">^isolated$</field>
+    <description>MCP-Guard: agent session $(session_id) ISOLATED by $(requested_by) (alert $(alert_id))</description>
+    <group>mcpguard_response,</group>
+  </rule>
+
+  <rule id="100181" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_admin$</field>
+    <field name="admin_action">^isolate$</field>
+    <field name="admin_status">^already_isolated$</field>
+    <description>MCP-Guard: repeated isolation request for session $(session_id) ignored (already isolated; de-duplicated)</description>
+    <group>mcpguard_response,</group>
+  </rule>
+
+  <rule id="100182" level="8">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_admin$</field>
+    <field name="admin_action">^revoke$</field>
+    <field name="admin_status">^revoked$</field>
+    <description>MCP-Guard: isolation of agent session $(session_id) REVOKED</description>
+    <group>mcpguard_response,</group>
+  </rule>
+
   <!-- flag mode (decision=flag, nothing blocked): lower severity, same control information -->
   <rule id="100160" level="6">
     <if_sid>100101</if_sid>

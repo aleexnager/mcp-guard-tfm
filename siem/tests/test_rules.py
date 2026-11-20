@@ -30,6 +30,13 @@ def event(control, decision="block", *, session="sess-A", tool="send_email", ser
     return buf.getvalue().strip()
 
 
+def admin_event(action, status, session="sess-A"):
+    buf = io.StringIO()
+    EventLogger(buf, source="guard", run={"config": "C2"}, llm={}).guard_admin(
+        action=action, status=status, session_id=session, reason="active attack", requested_by="shuffle", alert_id="a-1")
+    return buf.getvalue().strip()
+
+
 def logtest(*lines):
     """Feed lines to one wazuh-logtest session; return one dict per line."""
     out = subprocess.run(["docker", "exec", "-i", MANAGER, "/var/ossec/bin/wazuh-logtest", "-v"],
@@ -109,7 +116,28 @@ def run():
         check(a["id"] == "100120", "a single block raises only its own alert")
     case("UC-6 one block -> only the individual alert", t_single)
 
-    print(f"\n{len(CASES) + 5 - len(failures)}/{len(CASES) + 5} passed")
+    def t_isolated_call():
+        (r,) = logtest(event("session_isolation", tool="send_email", rule_id="session_isolation:isolated"))
+        check((r["id"], r["level"], r["alert"]) == ("100155", "8", True), f"-> {r['id']}/{r['level']}")
+        check("mcpguard_block" not in (r["groups"] or ""), "isolation denials must NOT be in mcpguard_block (no re-trigger loop)")
+    case("layer 4: call from an isolated session -> level 8, NOT in the correlation group", t_isolated_call)
+
+    def t_no_loop():
+        # an attack (2 blocks) correlates; the denials that follow the isolation must not re-trigger 100170
+        a, b, c, d = logtest(event("provenance", session="sess-L"), event("dlp", session="sess-L"),
+                             event("session_isolation", session="sess-L"), event("session_isolation", session="sess-L"))
+        check(b["id"] == "100170" and c["id"] == "100155" and d["id"] == "100155", f"got {a['id']},{b['id']},{c['id']},{d['id']}")
+    case("layer 4: denials after the isolation never re-trigger the correlation rule", t_no_loop)
+
+    def t_admin():
+        iso, again, rev = logtest(admin_event("isolate", "isolated"), admin_event("isolate", "already_isolated"), admin_event("revoke", "revoked"))
+        check((iso["id"], iso["level"]) == ("100180", "9") and "shuffle" in iso["description"], f"isolate -> {iso['id']} {iso['description']}")
+        check((again["id"], again["level"]) == ("100181", "3"), f"already_isolated -> {again['id']}")
+        check((rev["id"], rev["level"]) == ("100182", "8"), f"revoke -> {rev['id']}")
+    case("layer 4: admin audit (isolated / already_isolated / revoked)", t_admin)
+
+    total = len(CASES) + 8
+    print(f"\n{total - len(failures)}/{total} passed")
     return 1 if failures else 0
 
 

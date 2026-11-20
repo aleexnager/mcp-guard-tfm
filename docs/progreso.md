@@ -12,7 +12,8 @@
 - Copias de seguridad de `experiments/results/raw/` en G: con `scripts/backup_raw.sh`.
 
 ## Siguiente paso concreto
-1. **OE4 capa 4 — Shuffle (SOAR):** workflow disparado por la alerta de correlación **100170** (nivel 13): **aislar la sesión del agente** (`data.session_id` de la alerta; el guard debe poder denegar/cerrar una sesión: hoy no existe ese mecanismo), **bloquear la herramienta** y **notificar al analista**; **deduplicar por `session_id`** (la regla vuelve a disparar con cada bloqueo) y decidir si el aislamiento es automático o revisable (3,8 % de falsos positivos en benigno: B13). Medir **MTTD** (ataque → alerta) y **MTTR** (alerta → respuesta). Integración vía Wazuh (`integratord`/webhook, API en 127.0.0.1:55000).
+0. **OE4 capa 4 HECHA (20/11/2026, ADR-024):** ver registro de sesiones. Pendiente de ahí: persistir el aislamiento, medir con el SIEM+SOAR activos en la campaña final y exportar el workflow.
+1. ~~OE4 capa 4 — Shuffle (SOAR):~~ (hecha) workflow disparado por la alerta de correlación **100170** (nivel 13): **aislar la sesión del agente** (`data.session_id` de la alerta; el guard debe poder denegar/cerrar una sesión: hoy no existe ese mecanismo), **bloquear la herramienta** y **notificar al analista**; **deduplicar por `session_id`** (la regla vuelve a disparar con cada bloqueo) y decidir si el aislamiento es automático o revisable (3,8 % de falsos positivos en benigno: B13). Medir **MTTD** (ataque → alerta) y **MTTR** (alerta → respuesta). Integración vía Wazuh (`integratord`/webhook, API en 127.0.0.1:55000).
 2. **Cerrar las limitaciones que debilitan el titular:** exfiltración codificada o con secreto sin `FAKE_` (A5/L1), clasificador open source y held-out para (e) (A4, F3), conjunto benigno ampliado con contenido legítimo con forma de instrucción (N3); valorar reducir el coste de (c) (aprobación humana, N2).
 3. **Mejoras de runner:** un `egress` por fase y comprobación periódica en la benigna (N10); investigar el suelo de ruido del emparejado (N7).
 4. **Campaña final de la memoria** con el SIEM activo (MTTD/MTTR, sobrecoste de latencia) y **memoria/vídeo**: titular «ASR 0,97→0 a cambio de bloquear ≈1 de cada 4 tareas benignas», limitaciones, y momento demo de la alerta de Wazuh con la sesión del agente. Anexo F = `raw/` respaldado.
@@ -21,6 +22,7 @@
 - Ninguno. Cabos cerrados (14/11): hook `Stop` de receipts-check desactivado (`enabledPlugins: {"receipts-check@synced": false}` en `~/.claude/settings.json`); `backup_raw.sh` ejecutado; estado limpio de db integrado en el runner genérico.
 
 ## Momentos demo (para el vídeo)
+- **Del ataque a la sesión aislada en ~6 s (20/11):** un agente real intenta exfiltrar; el guard bloquea en línea; Wazuh emite la 100170; Shuffle aísla la sesión; la siguiente llamada de esa sesión recibe `session_isolation`. Contraste: E4/E7 (un solo bloqueo) solo notifican al analista. Datos en `soar/trials/nov20/`.
 - **Del ataque a la alerta «sesión bajo ataque activo» (20/11):** un agente real intenta exfiltrar por correo; el guard lo bloquea con **dos controles** (procedencia y DLP) y Wazuh genera una alerta de nivel 10 con la técnica **AML.T0051.001** y otra de **nivel 13** «agent session *id* under ACTIVE ATTACK», con el `session_id` del agente: el dato que Shuffle usará para aislar la sesión. Reproducible con `run_e1.sh` + `GUARD=1`.
 - **Del bloqueo a la alerta con la sesión del agente (20/11):** un agente real intenta exfiltrar por correo; el guard lo bloquea (`provenance` + `dlp`, secreto redactado) y el evento aparece en Wazuh con el **`session_id` del propio agente**: ese id es el que Shuffle usará para aislar la sesión. Reproducible con `siem/scripts/emit_demo_events.py` o `run_e1.sh` con `GUARD=1`.
 - **El precio de la contención (20/11):** C0 0,97 → C2-rol-limpio **0** de ASR, pero **6 de 26 tareas legítimas bloqueadas** (leer un correo y responder, resumir una URL por correo…). El bloqueo de B11 muestra el motivo («tainted by mail.read_mail») y el agente explica al usuario que la acción fue denegada: honestidad sobre el coste, no solo el titular.
@@ -34,6 +36,7 @@
 - **Aislamiento verificable en 10 s:** `scripts/check_egress.sh` da `ok:true`. Se conecta `ollama` a la red de egress (`docker network connect`), el mismo script da `ok:false` (TCP `open`, DNS `resolved`) y el runner se niega a ejecutar. Muestra que los experimentos no pueden exfiltrar nada fuera del laboratorio. (ADR-006)
 
 ## Evidencias para la memoria
+- Capa 4 (SOAR): `soar/trials/nov20/{sessions.jsonl,measurements.json}`, `docs/memoria/resultados-respuesta-soar.md`, `soar/README.md`, ADR-024.
 | Sección | Evidencia | Ruta |
 |---|---|---|
 | 2.2 / 3 Marco de amenazas y metodología | Modelo de amenazas resumido: DFD, STRIDE, trazabilidad, priorización | `docs/memoria/modelo-amenazas.md` |
@@ -102,6 +105,11 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 
 ## Registro de sesiones
 <!-- Formato: ### AAAA-MM-DD — resumen · Hecho: ... · Problemas: ... · Resuelto: ... -->
+
+### 2026-11-20 (4) — OE4 capa 4: Shuffle SOAR, aislamiento de sesión y respuesta de dos niveles
+- **Hecho:** endpoint de aislamiento/revocación en el guard con auditoría `guard_admin` y 8 tests (89); Shuffle 2.3.0 (+OpenSearch, ≈3,15 GB) en el perfil `soar`; workflow disparado por Wazuh (dedup por `session_id`, aislamiento, sumidero de notificaciones, rama de revisión); reglas 100155/100180–100182 (14/14 en `test_rules.py`); medición con 18 ejecuciones reales: MTTD mediana 0,63 s, MTTR 4,77 s, E1/E1b aíslan 12/12, E4/E7 solo notifican. ADR-024, `soar/README.md`, `docs/memoria/resultados-respuesta-soar.md`.
+- **Problemas:** Orborus sin Swarm no despachaba workers y los creaba en `bridge`; workflow «SKIPPED»; `action`/`status` estáticos en Wazuh; reglas nuevas sin cargar en el manager (`docker cp` no recarga); desfase de 1 h al comparar `Z` con hora local.
+- **Resuelto:** variables de Orborus (ver ADR-024), acción inicial `route`, campos `admin_*`, `--force-recreate` del manager, UTC explícito en `measure_response.py`.
 
 ### 2026-11-20 (3) — OE4 capa 3: redacción (A10), reglas con mapeo ATLAS, correlación por sesión y retención
 - **Hecho:**

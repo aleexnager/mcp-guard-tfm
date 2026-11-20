@@ -227,13 +227,15 @@ services:
       GUARD_POLICY_FILE: ${GUARD_POLICY_FILE:-/app/policy.json}
       # SIEM (OE4): the guard also writes its events to this file (bind mount below) for Wazuh to tail.
       GUARD_LOG_FILE: ${GUARD_LOG_FILE:-/var/log/mcpguard/guard.jsonl}
+      # SOAR response (OE4 layer 4): bearer token of the session-isolation admin API (empty = API disabled).
+      GUARD_ADMIN_TOKEN: ${GUARD_ADMIN_TOKEN:-}
       GUARD_UPSTREAMS: ${GUARD_UPSTREAMS:-filesystem=http://mcp-filesystem:8000,mail=http://mcp-mail:8000,db=http://mcp-db:8000,web=http://mcp-web:8000,untrusted=http://malicious-mcp:8000}
     volumes:
       - ./runtime/guard-logs:/var/log/mcpguard
     logging:   # the guard also prints every event to stdout: keep docker's own copy bounded
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
-    networks: [lab_internal]
+    networks: [lab_internal, soar]   # `soar`: the SOAR calls the admin API (session isolation); the agent is NOT on it
     mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
     healthcheck:
       test: ["CMD", "python", "-c",

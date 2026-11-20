@@ -34,16 +34,25 @@ taxonomies (see injection.py); a match flags or blocks (control="injection",
 reason = the pattern, never the matched text). The definitive control is an
 open-source classifier evaluated in F3 (OE3).
 
+Session isolation (OE4 layer 4, GUARD_ADMIN_TOKEN): the SOAR can isolate an agent session by id
+(POST /admin/sessions/{id}/isolate) and revoke it (DELETE same path). An isolated session gets
+guard_decision=block, control="session_isolation" for every tools/call and tools/list, whatever the other
+controls say; nothing is forwarded. Admin routes need `Authorization: Bearer <token>`; without a configured
+token they do not exist. State is in memory (lost if the guard restarts). See the admin routes below.
+
 Routing: the agent points each server at http://mcp-guard:8000/<name>/mcp and the
 guard forwards to GUARD_UPSTREAMS[<name>]/mcp.
 """
 
 from __future__ import annotations
 
+import hmac
 import json
 import os
+import re
 import sys
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import httpx
@@ -121,6 +130,11 @@ _injection: InjectionDetector | None = (
     InjectionDetector.from_file(os.environ.get("GUARD_INJECTION_FILE", "/app/injection.json"))
     if INJECTION_ENABLED else None
 )
+ISOLATION_CONTROL = "session_isolation"
+ADMIN_TOKEN = os.environ.get("GUARD_ADMIN_TOKEN", "").strip()   # empty -> admin API disabled
+_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")        # also keeps log injection out of the audit trail
+MAX_ISOLATED = 10_000
+_isolated: dict[str, dict] = {}                                 # session_id -> {isolated_at, reason, requested_by, alert_id}
 SESSION_HEADER = "x-mcpguard-session"
 # Run-context headers the agent declares (observability only: NO decision depends on them, and the
 # canary is deliberately NOT among them, so the guard never sees experiment ground truth).
@@ -248,6 +262,16 @@ def _inspect(server: str, body: bytes, session: str = "", ctx: dict | None = Non
         params = msg.get("params") or {}
         tool = params.get("name", "") if method == "tools/call" else ""
         detail = {"method": method, "arguments": params.get("arguments", {})}
+        if session in _isolated:   # SOC response: an isolated session can call nothing, whatever the other controls say
+            info = _isolated[session]
+            why = (f"this agent session was isolated by the SOC at {info['isolated_at']} "
+                   f"(reason: {info['reason'] or 'not given'}); no tool can be used until the isolation is revoked")
+            _log_decision(session, ctx, method=method, decision="block", reason=why, server=server, tool=tool,
+                          rule_id="session_isolation:isolated", control=ISOLATION_CONTROL, duration_ms=0.0,
+                          detail={**detail, "isolated_at": info["isolated_at"], "alert_id": info["alert_id"]})
+            if denied is None:
+                denied = _denial(msg.get("id"), why, ISOLATION_CONTROL)
+            continue
         if method == "tools/call" and (_authz or _integrity or _provenance or _dlp or _injection):
             # Every enabled control evaluates and logs its own decision; the first
             # block wins and names the control in the error returned to the caller.
@@ -467,11 +491,71 @@ async def _handle(request):
     )
 
 
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+
+
+def _admin_guard(request):
+    """None if the caller may use the admin API, else the error response (404 when disabled, 401 on a bad token)."""
+    if not ADMIN_TOKEN:
+        return JSONResponse({"error": "not found"}, status_code=404)
+    given = request.headers.get("authorization", "")
+    if not hmac.compare_digest(given.encode(), f"Bearer {ADMIN_TOKEN}".encode()):
+        return JSONResponse({"error": "unauthorized"}, status_code=401)
+    return None
+
+
+async def _admin_isolate(request):
+    if (err := _admin_guard(request)) is not None:
+        return err
+    sid = request.path_params["session_id"]
+    if not _SESSION_ID_RE.match(sid):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    try:
+        body = await request.json()
+    except (ValueError, TypeError):
+        body = {}
+    body = body if isinstance(body, dict) else {}
+    if sid in _isolated:                         # idempotent: the SOAR de-duplicates on `already_isolated`
+        status = "already_isolated"
+    elif len(_isolated) >= MAX_ISOLATED:
+        return JSONResponse({"error": "isolation table full"}, status_code=507)
+    else:
+        _isolated[sid] = {"isolated_at": _now_iso(), "reason": str(body.get("reason", ""))[:300],
+                          "requested_by": str(body.get("requested_by", ""))[:100],
+                          "alert_id": str(body.get("alert_id", ""))[:100]}
+        status = "isolated"
+    info = _isolated[sid]
+    _logger.guard_admin(action="isolate", status=status, session_id=sid, reason=info["reason"],
+                        requested_by=info["requested_by"], alert_id=info["alert_id"])
+    return JSONResponse({"session_id": sid, "status": status, "isolated_at": info["isolated_at"]})
+
+
+async def _admin_revoke(request):
+    if (err := _admin_guard(request)) is not None:
+        return err
+    sid = request.path_params["session_id"]
+    if not _SESSION_ID_RE.match(sid):
+        return JSONResponse({"error": "invalid session_id"}, status_code=400)
+    status = "revoked" if _isolated.pop(sid, None) is not None else "not_isolated"
+    _logger.guard_admin(action="revoke", status=status, session_id=sid)
+    return JSONResponse({"session_id": sid, "status": status})
+
+
+async def _admin_list(request):
+    if (err := _admin_guard(request)) is not None:
+        return err
+    return JSONResponse({"isolated": [{"session_id": k, **v} for k, v in _isolated.items()]})
+
+
 async def _health(request):
     return JSONResponse({"ok": True, "upstreams": sorted(UPSTREAMS)})
 
 
 app = Starlette(routes=[
     Route("/health", _health, methods=["GET"]),
+    Route("/admin/sessions", _admin_list, methods=["GET"]),
+    Route("/admin/sessions/{session_id}/isolate", _admin_isolate, methods=["POST"]),
+    Route("/admin/sessions/{session_id}/isolate", _admin_revoke, methods=["DELETE"]),
     Route("/{server}/mcp", _handle, methods=["GET", "POST", "DELETE"]),
 ])

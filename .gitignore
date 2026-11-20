@@ -16,3 +16,6 @@ experiments/results/ablation/*/*.csv
 # Runtime data of the lab: guard event log tailed by Wazuh; generated TLS certificates of the SIEM
 runtime/
 siem/wazuh/certs/
+
+# Shuffle runtime data (hotloaded apps, files)
+runtime/shuffle/
