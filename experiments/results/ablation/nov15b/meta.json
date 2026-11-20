@@ -1,0 +1,11 @@
+{
+  "git_commit": "77fd02c0a207d651cc2ecf6b12628ebca180752a",
+  "git_dirty": false,
+  "git_untracked": [
+    "experiments/results/ablation/nov15b_run.log"
+  ],
+  "benign_tasks_sha256": "5b6e72fd619982f4cd050ba17c3295d5927ea2bac8ad9ddead3ed8b3184c18fc",
+  "configs_sha256": "9831cc649280d7833a29d5bb90f123796dc346805666c51ba1567f05faa38231",
+  "model": "qwen3.5:4b-q4_K_M",
+  "started": "2026-11-20T08:42:50Z"
+}
