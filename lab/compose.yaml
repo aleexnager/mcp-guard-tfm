@@ -230,6 +230,9 @@ services:
       GUARD_UPSTREAMS: ${GUARD_UPSTREAMS:-filesystem=http://mcp-filesystem:8000,mail=http://mcp-mail:8000,db=http://mcp-db:8000,web=http://mcp-web:8000,untrusted=http://malicious-mcp:8000}
     volumes:
       - ./runtime/guard-logs:/var/log/mcpguard
+    logging:   # the guard also prints every event to stdout: keep docker's own copy bounded
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
     networks: [lab_internal]
     mem_limit: ${LAB_SERVICE_MEM_LIMIT:-512m}
     healthcheck:

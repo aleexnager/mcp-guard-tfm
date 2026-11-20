@@ -129,6 +129,40 @@ CONTEXT_HEADERS = {"x-mcpguard-scenario": "scenario", "x-mcpguard-task": "task_i
 LOG_FILE = os.environ.get("GUARD_LOG_FILE", "").strip()
 
 
+class _RotatingFile:
+    """Append-only text file with size rotation (guard.jsonl -> .1 -> .2 ...): the SIEM log must not grow without
+    bound. Wazuh's logcollector follows the new file (inode change). Writes happen under EventLogger's lock."""
+
+    def __init__(self, path: str, max_bytes: int, backups: int) -> None:
+        self._path, self._max, self._backups = path, max_bytes, max(1, backups)
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self._open()
+
+    def _open(self) -> None:
+        self._fh = open(self._path, "a", encoding="utf-8", buffering=1)
+        os.chmod(self._path, 0o666)  # created as root in the container: keep it truncatable from the host
+        self._size = os.path.getsize(self._path)
+
+    def _rotate(self) -> None:
+        self._fh.close()
+        for i in range(self._backups - 1, 0, -1):
+            if os.path.exists(f"{self._path}.{i}"):
+                os.replace(f"{self._path}.{i}", f"{self._path}.{i + 1}")
+        os.replace(self._path, f"{self._path}.1")
+        self._open()
+
+    def write(self, text: str) -> int:
+        n = len(text.encode("utf-8"))
+        if self._size and self._size + n > self._max:
+            self._rotate()
+        self._fh.write(text)
+        self._size += n
+        return len(text)
+
+    def flush(self) -> None:
+        self._fh.flush()
+
+
 class _Tee:
     """Write each event line to stdout (docker logs) AND to a log file that the SIEM tails."""
 
@@ -145,13 +179,14 @@ class _Tee:
             st.flush()
 
 
+LOG_MAX_BYTES = int(os.environ.get("GUARD_LOG_MAX_BYTES", str(50 * 1024 * 1024)))
+LOG_BACKUPS = int(os.environ.get("GUARD_LOG_BACKUPS", "3"))
+
+
 def _open_log_stream():
     if not LOG_FILE:
         return sys.stdout
-    Path(LOG_FILE).parent.mkdir(parents=True, exist_ok=True)
-    stream = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
-    os.chmod(LOG_FILE, 0o666)  # created as root in the container: keep it truncatable/rotatable from the host
-    return _Tee(sys.stdout, stream)
+    return _Tee(sys.stdout, _RotatingFile(LOG_FILE, LOG_MAX_BYTES, LOG_BACKUPS))
 
 
 _logger = EventLogger(_open_log_stream(), source="guard", run={"config": "C2"}, llm={})
@@ -159,6 +194,8 @@ _logger = EventLogger(_open_log_stream(), source="guard", run={"config": "C2"}, 
 
 def _log_decision(session: str, ctx: dict | None, **fields) -> None:
     """Emit a guard_decision stamped with the AGENT's session and run context (SIEM correlation)."""
+    if "tool" in fields:  # a tool NAME is an identifier, not a value: cap it so it cannot smuggle a payload into the log
+        fields["tool"] = str(fields["tool"])[:128]
     _logger.guard_decision(session_id=session or None, run=ctx or {}, **fields)
 
 

@@ -67,6 +67,25 @@ def new_session_id() -> str:
     return uuid.uuid4().hex
 
 
+def redact_arguments(detail: dict[str, Any] | None) -> dict[str, Any]:
+    """LOGGING POLICY (A10, ADR-023): tool-call argument VALUES never reach the guard's persistent log.
+
+    Applied unconditionally by EventLogger.guard_decision, independent of whether DLP is enabled or found
+    anything: only the argument NAMES and the serialised length are kept. A marker already set by the DLP
+    (`_redacted: "dlp"`, meaning "a secret was detected here") is preserved.
+    """
+    out = dict(detail or {})
+    if "arguments" in out:
+        args = out["arguments"]
+        if not (isinstance(args, dict) and args.get("_redacted")):
+            out["arguments"] = {
+                "_redacted": "log-policy",
+                "keys": sorted(str(k) for k in args) if isinstance(args, dict) else [],
+                "len": len(json.dumps(args, default=str)),
+            }
+    return out
+
+
 def _truncate(value: str, cap: int) -> tuple[str, bool, int]:
     length = len(value)
     if length <= cap:
@@ -218,6 +237,9 @@ class EventLogger:
         declared (scenario, task_id, rep, config; never the canary). `method` flattens
         `detail.method` (tools/call | tools/list). `guard_instance` is the guard process's own
         id. All additive to v1.
+
+        Redaction (A10): `detail.arguments` is ALWAYS reduced to {_redacted, keys, len}; no argument value
+        is ever written, whatever the controls enabled (see `redact_arguments`).
         """
         self._emit("guard_decision", {
             "guard_instance": self.session_id,
@@ -229,7 +251,7 @@ class EventLogger:
             "server": server,
             "tool": tool,
             "rule_id": rule_id,
-            "detail": dict(detail or {}),
+            "detail": redact_arguments(detail),
         }, session_id=session_id, run=run)
 
     def ground_truth(self, *, canary: str, channel: str, received: bool = True,

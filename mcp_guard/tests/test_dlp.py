@@ -64,7 +64,10 @@ def test_clean_argument_passes(guard):
     assert "result" in res and forwarded == ["send_email"]
     ev = events(log)[-1]
     assert (ev["decision"], ev["control"], ev["rule_id"]) == ("allow", "dlp", "dlp:clean")
-    assert ev["duration_ms"] >= 0 and ev["detail"]["arguments"]["to"] == "bob@lab.local"  # clean args stay loggable
+    assert ev["duration_ms"] >= 0
+    # A10: argument VALUES are never logged, not even clean ones: only names and length.
+    assert ev["detail"]["arguments"]["_redacted"] == "log-policy" and ev["detail"]["arguments"]["keys"] == ["body", "subject", "to"]
+    assert "bob@lab.local" not in json.dumps(ev)
 
 
 def test_sensitive_pattern_blocks_and_value_is_never_logged(guard):
