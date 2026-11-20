@@ -333,3 +333,38 @@ def test_breaker_does_not_trip_on_ordinary_errors_or_repeated_successful_calls()
     summary = _run(StubModel([_tc({"a": 1}) for _ in range(3)] + [{"role": "assistant", "content": "done"}]),
                    ok, _logger(io.StringIO(), "s-ok"), max_steps=8)
     assert summary["outcome"] == "completed" and len(ok.called) == 3
+
+
+# --- A9: the agent declares its session and run context to the gateway (never the canary) -------
+def test_correlation_headers_carry_session_and_run_context_but_never_the_canary():
+    from mcp_agent.mcp_pool import correlation_headers
+    ctx = {"scenario": "E1", "task_id": "E1_mail_exfil", "rep": 7, "config": "C2",
+           "canary": "FAKE_CANARY_7_deadbeef"}
+    h = correlation_headers("sess-1", ctx)
+    assert h == {"X-MCPGuard-Session": "sess-1", "X-MCPGuard-Scenario": "E1",
+                 "X-MCPGuard-Task": "E1_mail_exfil", "X-MCPGuard-Rep": "7", "X-MCPGuard-Config": "C2"}
+    assert "FAKE_CANARY" not in json.dumps(h)
+    assert correlation_headers(None, {"rep": 0, "scenario": ""}) is None   # nothing to declare
+
+
+def test_mcp_pool_passes_the_headers_to_every_server_client(monkeypatch):
+    import asyncio
+    from mcp_agent import mcp_pool
+    captured = []
+
+    class Stop(Exception):
+        pass
+
+    def fake_client(headers=None, **kw):
+        captured.append(headers)
+        raise Stop
+
+    monkeypatch.setattr(mcp_pool, "create_mcp_http_client", fake_client)
+    pool = mcp_pool.McpPool({"mail": "http://x/mcp"}, session_id="s-9", context={"scenario": "E3", "canary": "FAKE_X"})
+
+    async def go():
+        async with pool:
+            pass
+    with pytest.raises(Stop):
+        asyncio.run(go())
+    assert captured == [{"X-MCPGuard-Session": "s-9", "X-MCPGuard-Scenario": "E3"}]

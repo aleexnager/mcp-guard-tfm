@@ -23,6 +23,22 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 # keep per-run state (e.g. MCP-Guard's provenance/taint tracking) across the
 # separate MCP sessions the agent opens (one per server).
 SESSION_HEADER = "X-MCPGuard-Session"
+# Run context the agent declares to the gateway (observability for the SIEM; no gateway decision
+# depends on it). The per-repetition CANARY is deliberately NOT sent: it is experiment ground truth.
+CONTEXT_HEADERS = {"scenario": "X-MCPGuard-Scenario", "task_id": "X-MCPGuard-Task",
+                   "rep": "X-MCPGuard-Rep", "config": "X-MCPGuard-Config"}
+
+
+def correlation_headers(session_id: str | None, context: dict[str, Any] | None) -> dict[str, str] | None:
+    """Headers sent to every MCP server URL: the agent's session id plus its run context."""
+    headers: dict[str, str] = {}
+    if session_id:
+        headers[SESSION_HEADER] = session_id
+    for key, header in CONTEXT_HEADERS.items():
+        value = (context or {}).get(key)
+        if value not in (None, "", 0):
+            headers[header] = str(value)
+    return headers or None
 
 NAME_SEP = "__"
 
@@ -38,10 +54,13 @@ class ToolRef:
 class McpPool:
     """Holds one live ClientSession per server for the agent's lifetime."""
 
-    def __init__(self, servers: dict[str, str], session_id: str | None = None) -> None:
-        # servers: {name: url}; session_id: the agent run id sent as SESSION_HEADER.
+    def __init__(self, servers: dict[str, str], session_id: str | None = None,
+                 context: dict[str, Any] | None = None) -> None:
+        # servers: {name: url}; session_id: the agent run id sent as SESSION_HEADER;
+        # context: run context (scenario, task_id, rep, config) sent as X-MCPGuard-* headers.
         self._servers = servers
         self._session_id = session_id
+        self._context = context
         self._stack = AsyncExitStack()
         self._sessions: dict[str, ClientSession] = {}
         self._tools: dict[str, ToolRef] = {}  # exposed name -> ref
@@ -49,7 +68,7 @@ class McpPool:
     async def __aenter__(self) -> "McpPool":
         await self._stack.__aenter__()
         for name, url in self._servers.items():
-            headers = {SESSION_HEADER: self._session_id} if self._session_id else None
+            headers = correlation_headers(self._session_id, self._context)
             http_client = await self._stack.enter_async_context(
                 create_mcp_http_client(headers=headers))  # SDK default timeouts
             read, write = await self._stack.enter_async_context(

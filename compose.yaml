@@ -6,4 +6,6 @@ name: mcp-guard
 include:
   - path: lab/compose.yaml
     project_directory: .
-  # F2: siem/compose.yaml (profile siem) · F3: soar/compose.yaml (profile soar)
+  - path: siem/compose.yaml          # F2/OE4: Wazuh single-node (profile siem)
+    project_directory: .
+  # F3: soar/compose.yaml (profile soar)

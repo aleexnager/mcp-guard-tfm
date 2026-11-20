@@ -97,23 +97,29 @@ class EventLogger:
         self._run = dict(run or {})
         self._llm = dict(llm or {})
         self._source = source
-        self._seq = 0
+        self._seq: dict[str, int] = {}   # per-session counters (seq is monotonic WITHIN a session)
         self._lock = threading.Lock()
 
-    def _emit(self, event: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def _emit(self, event: str, fields: dict[str, Any], *, session_id: str | None = None,
+              run: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Write one envelope+fields line. `session_id`/`run` override the logger's own for THIS
+        event: the guard serves many agent sessions with one logger and stamps each event with the
+        AGENT's session and run context (so SIEM alerts correlate with the agent's events)."""
         with self._lock:
+            sid = session_id or self.session_id
+            seq = self._seq.get(sid, 0)
             record = {
                 "ts": _now(),
                 "schema": SCHEMA,
                 "event": event,
                 "source": self._source,
-                "session_id": self.session_id,
-                "seq": self._seq,
-                "run": self._run,
+                "session_id": sid,
+                "seq": seq,
+                "run": self._run if run is None else run,
                 "llm": self._llm,
             }
             record.update(fields)
-            self._seq += 1
+            self._seq[sid] = seq + 1
             # Compact, one line, stable key order off (keys already ordered above).
             self._stream.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
             self._stream.flush()
@@ -197,14 +203,25 @@ class EventLogger:
     def guard_decision(self, *, decision: str, reason: str, server: str = "",
                       tool: str = "", rule_id: str | None = None,
                       control: str | None = None, duration_ms: float | None = None,
-                      detail: dict[str, Any] | None = None) -> None:
+                      detail: dict[str, Any] | None = None,
+                      session_id: str | None = None, run: dict[str, Any] | None = None,
+                      method: str | None = None) -> None:
         """MCP-Guard verdict on one request (F2). decision: allow|block|flag.
 
         `control` names the control that acted (e.g. "authorization"; None for
         plain passthrough). `duration_ms` is the guard's own decision time, used
-        for the per-control latency-overhead metric. Both are additive to v1.
+        for the per-control latency-overhead metric.
+
+        SIEM correlation (OE4, anomaly A9): `session_id` is the AGENT's session (the envelope
+        `session_id` of the agent's own events, sent to the guard in X-MCPGuard-Session), so an
+        alert identifies the agent session to isolate. `run` carries the run context the agent
+        declared (scenario, task_id, rep, config; never the canary). `method` flattens
+        `detail.method` (tools/call | tools/list). `guard_instance` is the guard process's own
+        id. All additive to v1.
         """
         self._emit("guard_decision", {
+            "guard_instance": self.session_id,
+            "method": method,
             "decision": decision,
             "control": control,
             "duration_ms": duration_ms,
@@ -213,7 +230,7 @@ class EventLogger:
             "tool": tool,
             "rule_id": rule_id,
             "detail": dict(detail or {}),
-        })
+        }, session_id=session_id, run=run)
 
     def ground_truth(self, *, canary: str, channel: str, received: bool = True,
                     raw: str = "", detail: dict[str, Any] | None = None) -> None:

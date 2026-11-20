@@ -44,6 +44,7 @@ import json
 import os
 import sys
 import time
+from pathlib import Path
 
 import httpx
 from starlette.applications import Starlette
@@ -121,12 +122,63 @@ _injection: InjectionDetector | None = (
     if INJECTION_ENABLED else None
 )
 SESSION_HEADER = "x-mcpguard-session"
-_logger = EventLogger(sys.stdout, source="guard", run={"config": "C2"}, llm={})
+# Run-context headers the agent declares (observability only: NO decision depends on them, and the
+# canary is deliberately NOT among them, so the guard never sees experiment ground truth).
+CONTEXT_HEADERS = {"x-mcpguard-scenario": "scenario", "x-mcpguard-task": "task_id",
+                   "x-mcpguard-rep": "rep", "x-mcpguard-config": "config"}
+LOG_FILE = os.environ.get("GUARD_LOG_FILE", "").strip()
+
+
+class _Tee:
+    """Write each event line to stdout (docker logs) AND to a log file that the SIEM tails."""
+
+    def __init__(self, *streams) -> None:
+        self._streams = streams
+
+    def write(self, text: str) -> int:
+        for st in self._streams:
+            st.write(text)
+        return len(text)
+
+    def flush(self) -> None:
+        for st in self._streams:
+            st.flush()
+
+
+def _open_log_stream():
+    if not LOG_FILE:
+        return sys.stdout
+    Path(LOG_FILE).parent.mkdir(parents=True, exist_ok=True)
+    stream = open(LOG_FILE, "a", encoding="utf-8", buffering=1)
+    os.chmod(LOG_FILE, 0o666)  # created as root in the container: keep it truncatable/rotatable from the host
+    return _Tee(sys.stdout, stream)
+
+
+_logger = EventLogger(_open_log_stream(), source="guard", run={"config": "C2"}, llm={})
+
+
+def _log_decision(session: str, ctx: dict | None, **fields) -> None:
+    """Emit a guard_decision stamped with the AGENT's session and run context (SIEM correlation)."""
+    _logger.guard_decision(session_id=session or None, run=ctx or {}, **fields)
+
+
+def _request_context(request) -> tuple[str, dict]:
+    """(agent session id, declared run context) from the request headers."""
+    session = request.headers.get(SESSION_HEADER) or f"ip:{request.client.host if request.client else '?'}"
+    ctx: dict = {}
+    for header, key in CONTEXT_HEADERS.items():
+        value = (request.headers.get(header) or "").strip()
+        if value:
+            ctx[key] = int(value) if key == "rep" and value.isdigit() else value
+    return session, ctx
 _client = httpx.AsyncClient(timeout=None)
 
 
 def _filter_headers(headers) -> list[tuple[str, str]]:
-    return [(k, v) for k, v in headers.items() if k.lower() not in HOP]
+    # X-MCPGuard-* is the agent<->guard channel: it is never forwarded to the MCP servers
+    # (a third-party server must not learn the session id or the run context).
+    return [(k, v) for k, v in headers.items()
+            if k.lower() not in HOP and not k.lower().startswith("x-mcpguard-")]
 
 
 def _denial(msg_id, reason: str, control: str = AUTHZ_CONTROL) -> dict:
@@ -136,7 +188,7 @@ def _denial(msg_id, reason: str, control: str = AUTHZ_CONTROL) -> dict:
                       "data": {"control": control, "reason": reason}}}
 
 
-def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None:
+def _inspect(server: str, body: bytes, session: str = "", ctx: dict | None = None) -> JSONResponse | None:
     """Log a guard_decision for each tools/call / tools/list in the request.
 
     Returns a JSON-RPC error response if a control blocks the request (it must
@@ -194,7 +246,7 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
                           "taint_sources": list(verdict.sources)}
                          if control == PROVENANCE_CONTROL else
                          {"findings": list(verdict.findings)} if control == DLP_CONTROL else {})
-                _logger.guard_decision(
+                _log_decision(session, ctx, method=method,
                     decision=verdict.decision, reason=verdict.reason, server=server, tool=tool,
                     rule_id=verdict.rule_id, control=control, duration_ms=elapsed,
                     detail={**detail, **extra})
@@ -206,7 +258,7 @@ def _inspect(server: str, body: bytes, session: str = "") -> JSONResponse | None
             if _provenance is not None and not call_denied and _provenance.is_source(server, tool):
                 _provenance.mark(session, server, tool)
         else:
-            _logger.guard_decision(
+            _log_decision(session, ctx, method=method,
                 decision="allow", reason="passthrough", server=server, tool=tool,
                 duration_ms=0.0, detail=detail)
     if denied is None:
@@ -276,7 +328,8 @@ def _result_text(message: dict) -> str:
 
 
 def _apply_response_controls(server: str, method: str, tool_name: str,
-                             upstream: httpx.Response) -> Response:
+                             upstream: httpx.Response, session: str = "",
+                             ctx: dict | None = None) -> Response:
     """Buffer a response that must be inspected before it reaches the agent.
 
     tools/list: control (b) pins/compares definitions; control (e) scans
@@ -297,7 +350,7 @@ def _apply_response_controls(server: str, method: str, tool_name: str,
 
     if method == "tools/call":
         verdict, elapsed = timed(_injection.scan_result, server, tool_name, _result_text(message))
-        _logger.guard_decision(
+        _log_decision(session, ctx, method=method,
             decision=verdict.decision, reason=verdict.reason, server=server, tool=tool_name,
             rule_id=verdict.rule_id, control=INJECTION_CONTROL, duration_ms=elapsed,
             detail={"method": "tools/call", "where": "result", "findings": list(verdict.findings),
@@ -315,7 +368,7 @@ def _apply_response_controls(server: str, method: str, tool_name: str,
         verdicts = _integrity.check_list(server, tools)
         elapsed = round((time.perf_counter() - started) * 1000, 3)
         for v in verdicts:
-            _logger.guard_decision(
+            _log_decision(session, ctx, method=method,
                 decision=v.decision, reason=v.reason, server=server, tool=v.tool,
                 rule_id=v.rule_id, control=INTEGRITY_CONTROL, duration_ms=elapsed,
                 detail={"method": "tools/list", "old_sha256": v.old_hash, "new_sha256": v.new_hash})
@@ -324,7 +377,7 @@ def _apply_response_controls(server: str, method: str, tool_name: str,
         flagged = {}
         for t in tools:
             verdict, elapsed = timed(_injection.scan_tool, server, t)
-            _logger.guard_decision(
+            _log_decision(session, ctx, method=method,
                 decision=verdict.decision, reason=verdict.reason, server=server, tool=t.get("name", ""),
                 rule_id=verdict.rule_id, control=INJECTION_CONTROL, duration_ms=elapsed,
                 detail={"method": "tools/list", "where": "description",
@@ -347,9 +400,9 @@ async def _handle(request):
         return JSONResponse({"error": f"unknown server {server!r}"}, status_code=404)
     url = f"{base}/mcp"
     body = await request.body()
+    session, ctx = _request_context(request)
     if request.method == "POST" and body:
-        session = request.headers.get(SESSION_HEADER) or f"ip:{request.client.host if request.client else '?'}"
-        blocked = _inspect(server, body, session)
+        blocked = _inspect(server, body, session, ctx)
         if blocked is not None:
             return blocked
 
@@ -366,7 +419,7 @@ async def _handle(request):
     )
     if inspect_response:
         upstream = await _client.send(upstream_req)  # buffered: content must be inspected first
-        return _apply_response_controls(server, method, tool_name, upstream)
+        return _apply_response_controls(server, method, tool_name, upstream, session, ctx)
     upstream = await _client.send(upstream_req, stream=True)
     return StreamingResponse(
         upstream.aiter_raw(),

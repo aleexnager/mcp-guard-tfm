@@ -1,0 +1,187 @@
+# SIEM (OE4): Wazuh single-node (manager + indexer + dashboard), profile `siem`.
+# Version pinned to 4.14.10 (ADR-022). Derived from the official wazuh-docker v4.14.10 single-node
+# deployment (GPLv2, Wazuh Inc.), adapted to this lab: lean manager config, heap/memory limits from
+# .env (CLAUDE.md 5.1), ports published ONLY on 127.0.0.1, own network, archives enabled.
+#
+#   docker compose --profile siem up -d        # first run needs Internet (images + certs tool)
+#   dashboard: https://localhost:5601   (credentials: .env.example, Wazuh's public lab defaults)
+#
+# The guard's guard_decision events reach the manager through a bind mount (runtime/guard-logs,
+# written by mcp-guard, read-only here) analysed by the manager's own logcollector.
+
+services:
+  # One-shot: generates the TLS certificates once (idempotent: skipped if they already exist).
+  siem-certs:
+    image: wazuh/wazuh-certs-generator:0.0.5
+    profiles: [siem]
+    hostname: wazuh-certs-generator
+    entrypoint: ["/bin/sh", "-c", "if [ -f /certificates/root-ca.pem ]; then echo 'certificates already generated'; else exec /entrypoint.sh; fi"]
+    environment:
+      CERT_TOOL_VERSION: "4.14"
+      CERT_TOOL_REPOSITORY: prod
+    volumes:
+      - ./siem/wazuh/certs:/certificates/
+      - ./siem/wazuh/config/certs.yml:/config/certs.yml:ro
+    restart: "no"
+
+  wazuh.indexer:
+    image: wazuh/wazuh-indexer:${WAZUH_VERSION:-4.14.10}
+    profiles: [siem]
+    hostname: wazuh.indexer
+    restart: unless-stopped
+    depends_on:
+      siem-certs:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:9200:9200"
+    environment:
+      OPENSEARCH_JAVA_OPTS: "-Xms${WAZUH_INDEXER_HEAP:-2g} -Xmx${WAZUH_INDEXER_HEAP:-2g}"
+    mem_limit: ${WAZUH_INDEXER_MEM_LIMIT:-4g}
+    ulimits:
+      memlock: {soft: -1, hard: -1}
+      nofile: {soft: 65536, hard: 65536}
+    volumes:
+      - wazuh-indexer-data:/var/lib/wazuh-indexer
+      - ./siem/wazuh/certs/root-ca.pem:/usr/share/wazuh-indexer/config/certs/root-ca.pem:ro
+      - ./siem/wazuh/certs/wazuh.indexer-key.pem:/usr/share/wazuh-indexer/config/certs/wazuh.indexer.key:ro
+      - ./siem/wazuh/certs/wazuh.indexer.pem:/usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem:ro
+      - ./siem/wazuh/certs/admin.pem:/usr/share/wazuh-indexer/config/certs/admin.pem:ro
+      - ./siem/wazuh/certs/admin-key.pem:/usr/share/wazuh-indexer/config/certs/admin-key.pem:ro
+      - ./siem/wazuh/config/wazuh_indexer/wazuh.indexer.yml:/usr/share/wazuh-indexer/config/opensearch.yml:ro
+      - ./siem/wazuh/config/wazuh_indexer/internal_users.yml:/usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml:ro
+    networks: [siem]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk -u $${INDEXER_USERNAME:-admin}:$${INDEXER_PASSWORD:-SecretPassword} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+
+  wazuh.manager:
+    image: wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.10}
+    profiles: [siem]
+    hostname: wazuh.manager
+    restart: unless-stopped
+    # Enable the `archives` filebeat module (index wazuh-archives-*): the stock template has it disabled and
+    # filebeat.yml is restored from this template on a (re)create, so the template is patched before /init.
+    # IDEMPOTENT: after the first start the image consumes data_tmp, so on a plain restart the template is
+    # gone (filebeat.yml then persists, already patched, in the filebeat_etc volume) and the sed must be skipped.
+    entrypoint: ["/bin/sh", "-c", "T=/var/ossec/data_tmp/exclusion/etc/filebeat/filebeat.yml; [ ! -f $$T ] || sed -i '/archives:/{n;s/enabled: false/enabled: true/}' $$T; exec /init"]
+    depends_on:
+      wazuh.indexer:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:55000:55000"   # Wazuh API (used by Shuffle in F3); no agent ports: the guard log is read locally
+    environment:
+      INDEXER_URL: "https://wazuh.indexer:9200"
+      INDEXER_USERNAME: ${INDEXER_USERNAME:-admin}
+      INDEXER_PASSWORD: ${INDEXER_PASSWORD:-SecretPassword}
+      FILEBEAT_SSL_VERIFICATION_MODE: full
+      SSL_CERTIFICATE_AUTHORITIES: /etc/ssl/root-ca.pem
+      SSL_CERTIFICATE: /etc/ssl/filebeat.pem
+      SSL_KEY: /etc/ssl/filebeat.key
+      API_USERNAME: ${API_USERNAME:-wazuh-wui}
+      API_PASSWORD: ${API_PASSWORD:-MyS3cr37P450r.*-}
+    mem_limit: ${WAZUH_MANAGER_MEM_LIMIT:-2g}
+    ulimits:
+      memlock: {soft: -1, hard: -1}
+      nofile: {soft: 655360, hard: 655360}
+    volumes:
+      - wazuh_api_configuration:/var/ossec/api/configuration
+      - wazuh_etc:/var/ossec/etc
+      - wazuh_logs:/var/ossec/logs
+      - wazuh_queue:/var/ossec/queue
+      - wazuh_var_multigroups:/var/ossec/var/multigroups
+      - wazuh_integrations:/var/ossec/integrations
+      - wazuh_active_response:/var/ossec/active-response/bin
+      - wazuh_agentless:/var/ossec/agentless
+      - wazuh_wodles:/var/ossec/wodles
+      - filebeat_etc:/etc/filebeat
+      - filebeat_var:/var/lib/filebeat
+      - ./siem/wazuh/certs/root-ca-manager.pem:/etc/ssl/root-ca.pem:ro
+      - ./siem/wazuh/certs/wazuh.manager.pem:/etc/ssl/filebeat.pem:ro
+      - ./siem/wazuh/certs/wazuh.manager-key.pem:/etc/ssl/filebeat.key:ro
+      - ./siem/wazuh/config/wazuh_cluster/wazuh_manager.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      # MCP-Guard decoders (copied to /var/ossec/etc/decoders at start); rules/ comes next session.
+      - ./siem/wazuh/decoders/mcpguard_decoders.xml:/wazuh-config-mount/etc/decoders/mcpguard_decoders.xml:ro
+      # The guard's guard_decision events (written by mcp-guard, GUARD_LOG_FILE).
+      - ./runtime/guard-logs:/var/log/mcpguard:ro
+    networks: [siem]
+
+  wazuh.dashboard:
+    image: wazuh/wazuh-dashboard:${WAZUH_VERSION:-4.14.10}
+    profiles: [siem]
+    hostname: wazuh.dashboard
+    restart: unless-stopped
+    depends_on:
+      wazuh.indexer:
+        condition: service_healthy
+      wazuh.manager:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${WAZUH_DASHBOARD_PORT:-5601}:5601"
+    environment:
+      INDEXER_USERNAME: ${INDEXER_USERNAME:-admin}
+      INDEXER_PASSWORD: ${INDEXER_PASSWORD:-SecretPassword}
+      WAZUH_API_URL: https://wazuh.manager
+      DASHBOARD_USERNAME: ${DASHBOARD_USERNAME:-kibanaserver}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-kibanaserver}
+      API_USERNAME: ${API_USERNAME:-wazuh-wui}
+      API_PASSWORD: ${API_PASSWORD:-MyS3cr37P450r.*-}
+    mem_limit: ${WAZUH_DASHBOARD_MEM_LIMIT:-1g}
+    volumes:
+      - ./siem/wazuh/certs/wazuh.dashboard.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem:ro
+      - ./siem/wazuh/certs/wazuh.dashboard-key.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem:ro
+      - ./siem/wazuh/certs/root-ca.pem:/usr/share/wazuh-dashboard/certs/root-ca.pem:ro
+      - ./siem/wazuh/config/wazuh_dashboard/opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+      - ./siem/wazuh/config/wazuh_dashboard/wazuh.yml:/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml:ro
+      - wazuh-dashboard-config:/usr/share/wazuh-dashboard/data/wazuh/config
+      - wazuh-dashboard-custom:/usr/share/wazuh-dashboard/plugins/wazuh/public/assets/custom
+    networks: [siem]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' https://localhost:5601/app/login | grep -q 200"]
+      interval: 15s
+      timeout: 10s
+      retries: 30
+      start_period: 90s
+
+  # One-shot: registers the `wazuh-archives-*` index pattern so the archived guard events are
+  # searchable in the dashboard (Discover). Idempotent (409 = already exists).
+  siem-setup:
+    image: curlimages/curl:8.11.1
+    profiles: [siem]
+    depends_on:
+      wazuh.dashboard:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        curl -sk -u "$${INDEXER_USERNAME}:$${INDEXER_PASSWORD}" -X POST \
+          -H 'osd-xsrf: true' -H 'content-type: application/json' \
+          https://wazuh.dashboard:5601/api/saved_objects/index-pattern/wazuh-archives-star \
+          -d '{"attributes":{"title":"wazuh-archives-*","timeFieldName":"timestamp"}}' -w '\nHTTP %{http_code}\n'
+    environment:
+      INDEXER_USERNAME: ${INDEXER_USERNAME:-admin}
+      INDEXER_PASSWORD: ${INDEXER_PASSWORD:-SecretPassword}
+    networks: [siem]
+    restart: "no"
+
+networks:
+  siem:
+    driver: bridge   # not `internal`: Docker cannot publish ports from an internal network (dashboard on 127.0.0.1)
+
+volumes:
+  wazuh_api_configuration:
+  wazuh_etc:
+  wazuh_logs:
+  wazuh_queue:
+  wazuh_var_multigroups:
+  wazuh_integrations:
+  wazuh_active_response:
+  wazuh_agentless:
+  wazuh_wodles:
+  filebeat_etc:
+  filebeat_var:
+  wazuh-indexer-data:
+  wazuh-dashboard-config:
+  wazuh-dashboard-custom:
