@@ -44,6 +44,38 @@ Host de referencia: Windows 11 Home, Ryzen 5 2600 (Zen+), **32 GB RAM** (ampliad
 **Nota `vm.max_map_count`:** el `.wslconfig` pasa `262144` por la línea de comandos del kernel, pero Ubuntu 24.04 trae `/etc/sysctl.d/10-map-count.conf` con `1048576`, que se aplica después y prevalece. Es un valor mayor que el mínimo de Wazuh/OpenSearch, así que no se toca.
 
 
+## Imágenes fijadas por digest (21/11/2026)
+Todas las imágenes de terceros de los tres perfiles van por `tag@sha256` (el digest es el de la lista de manifiestos, `RepoDigests`, obtenido con `docker pull` el 21/11/2026; el tag queda como etiqueta legible, el digest manda). Las imágenes locales `mcp-guard/*:0.1.0` se construyen desde el repo con base fijada por digest.
+
+| Imagen | Digest |
+|---|---|
+| `ollama/ollama:0.40.12` | `20d1bbfbabe1c97ba4b16301f08a20d8484bcf77047742a3cb71c613d8e12d0b` |
+| `python:3.11.17-slim-bookworm` | `f06d01d4ba3f8ad5af45a3ec87df19c1d317d8e8961edc0fabda61811af6f7cf` |
+| `wazuh/wazuh-indexer:4.14.10` | `1d2aeadb9de88c6d17ce12030606425deca5a210cdf5c87008843da38eb629ea` |
+| `wazuh/wazuh-manager:4.14.10` | `eabfa7ee4e63acb51c2130fa0583e30f843d030b091cf45a4fbd93d78fa21517` |
+| `wazuh/wazuh-dashboard:4.14.10` | `4d48be7210a291c00a2bd148cbd8bd61a25876e947b81790fd03f7d2aabda95a` |
+| `wazuh/wazuh-certs-generator:0.0.5` | `1be9f9abfb6a37ac7bd3d6d707e1b43589c2b81b23c01a46992e93832795abf9` |
+| `opensearchproject/opensearch:3.2.0` | `23297b8d8545e129dd58c254ed08d786dc552410ba772983ad2af31048d2f04b` |
+| `ghcr.io/shuffle/shuffle-backend:2.3.0` | `b50f8bf9e1a1bd0966ffa5b4bee8620bfe8c7ad87d18abe4fb085b56b41982f4` |
+| `ghcr.io/shuffle/shuffle-frontend:2.3.0` | `4e4f8ea92cf6f4de3992e1f5ca8a684a28b23e1fb1645d5c0d1f5ac2ca6d0e3f` |
+| `ghcr.io/shuffle/shuffle-orborus:2.3.0` | `bc935642f6daf76ed4c1a05149c359d75d9c5efa361dd9221f49d394fabff178` |
+| `ghcr.io/shuffle/shuffle-worker:2.3.0` (lo lanza Orborus; `SHUFFLE_WORKER_IMAGE`) | `e2c05d3174582b9102358e721de38c0081089316cc361700db4f20fbc423c460` |
+| `curlimages/curl:8.11.1` | `c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69` |
+
+`WAZUH_VERSION` desaparece de `.env.example` (un digest y una variable de versión pueden contradecirse). **Verificación tras el cambio:** `docker compose --profile lab --profile siem --profile soar up -d` levanta los 19 servicios sanos; `siem/tests/test_rules.py` 14/14; una alerta 100170 sintética por el webhook de Shuffle aísla la sesión en el guard y notifica al sink (25 s con el worker frío).
+**Límites de la fijación (no se pueden fijar desde el compose):** las imágenes de las *apps* de Shuffle (`frikky/shuffle:app_sdk`, `Shuffle-Tools`, `http`) las descarga o construye el backend/Orborus en ejecución, y Orborus además descarga por su cuenta `tenzir/tenzir:main` (flotante), `shuffle-ai` y `yara` (≈ 4,9 GB que el laboratorio no usa). Tampoco están fijadas por digest las imágenes `curlimages/curl` que invocan los scripts con `docker run`.
+
+## Espacio en disco con los tres perfiles levantados (`docker system df`, 21/11/2026)
+| Concepto | Tamaño |
+|---|---|
+| Imágenes (47; 26 en uso) | **25,74 GB** (la de Ollama sola: 8,47 GB; Wazuh manager 2,81; indexer 2,59; dashboard 2,17; OpenSearch de Shuffle 2,48) |
+| Volúmenes (24) | **9,92 GB**, de los que **9,88 GB son `ollama_models`** (`qwen3.5:4b-q4_K_M` 3,3 GB + contraste `qwen3.5:9b` 6,6 GB) |
+| Contenedores | 0,13 GB |
+| Caché de *build* | 0,64 GB |
+| **Total** | **≈ 36,4 GB** (35,8 GB sin la caché de *build*) |
+
+Con solo el modelo principal el volumen del modelo bajaría a ≈ 3,3 GB (total ≈ 29,8 GB). Los datos de Wazuh y Shuffle son pequeños tras unas horas de uso (< 25 MB cada volumen); crecen con la retención (ADR-023: 7 días `archives`, 30 `alerts`). Referencia para CLAUDE.md §5.1 («mínimo 15 GB libres»): el laboratorio completo ocupa ≈ 36 GB, de modo que conviene **≥ 50 GB libres** en C: para trabajar con margen (`docker system prune` periódico).
+
 ## Copias de seguridad
 - `scripts/backup_raw.sh` empaqueta `experiments/results/raw/` en `/mnt/g/TFM/backups/raw_<AAAAMMDDTHHMMSSZ>.tar.gz` con su `.sha256` y un `.manifest` (commit, número de ficheros, bytes).
 - Verifica la copia en el destino y nunca sobrescribe copias anteriores.

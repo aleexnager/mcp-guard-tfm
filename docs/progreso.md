@@ -106,6 +106,11 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 ## Registro de sesiones
 <!-- Formato: ### AAAA-MM-DD — resumen · Hecho: ... · Problemas: ... · Resuelto: ... -->
 
+### 2026-11-21 — Reproducibilidad: digests, revisión de la especificación MCP y espacio en disco
+- **Hecho:** ADR-011 ampliado (la revisión 2026-07-28 elimina las sesiones de protocolo; el SDK 2.3.0 la conoce pero el laboratorio **negocia 2025-11-25**, medido por la ruta directa y por el guard; la correlación va por `X-MCPGuard-Session`, no depende de ellas). ADR-025: Wazuh, Shuffle, OpenSearch y el worker por digest; levanta igual (19 servicios, 14/14 reglas, respuesta de Shuffle OK). Espacio medido: **≈ 36 GB** (imágenes 25,7 + volúmenes 9,9 + contenedores 0,1 + caché 0,6; modelos 9,9 GB).
+- **No hecho:** la sustitución de `docs/memoria/latex/` por la v2 con las 14 correcciones: el `memoria-tfm-latex.zip` de Descargas (11:45) es **idéntico** a la v1 ya commiteada (`da75ffe`). Pendiente de que se deje el zip nuevo.
+- **Problemas:** el changelog de la especificación no indica fecha ni estado «estable» de la 2026-07-28 (se registra así). Orborus descarga imágenes que no usa (≈ 4,9 GB).
+
 ### 2026-11-20 (4) — OE4 capa 4: Shuffle SOAR, aislamiento de sesión y respuesta de dos niveles
 - **Hecho:** endpoint de aislamiento/revocación en el guard con auditoría `guard_admin` y 8 tests (89); Shuffle 2.3.0 (+OpenSearch, ≈3,15 GB) en el perfil `soar`; workflow disparado por Wazuh (dedup por `session_id`, aislamiento, sumidero de notificaciones, rama de revisión); reglas 100155/100180–100182 (14/14 en `test_rules.py`); medición con 18 ejecuciones reales: MTTD mediana 0,63 s, MTTR 4,77 s, E1/E1b aíslan 12/12, E4/E7 solo notifican. ADR-024, `soar/README.md`, `docs/memoria/resultados-respuesta-soar.md`.
 - **Problemas:** Orborus sin Swarm no despachaba workers y los creaba en `bridge`; workflow «SKIPPED»; `action`/`status` estáticos en Wazuh; reglas nuevas sin cargar en el manager (`docker cp` no recarga); desfase de 1 h al comparar `Z` con hora local.

@@ -12,7 +12,7 @@
 services:
   # One-shot: generates the TLS certificates once (idempotent: skipped if they already exist).
   siem-certs:
-    image: wazuh/wazuh-certs-generator:0.0.5
+    image: wazuh/wazuh-certs-generator:0.0.5@sha256:1be9f9abfb6a37ac7bd3d6d707e1b43589c2b81b23c01a46992e93832795abf9
     profiles: [siem]
     hostname: wazuh-certs-generator
     entrypoint: ["/bin/sh", "-c", "if [ -f /certificates/root-ca.pem ]; then echo 'certificates already generated'; else exec /entrypoint.sh; fi"]
@@ -25,7 +25,7 @@ services:
     restart: "no"
 
   wazuh.indexer:
-    image: wazuh/wazuh-indexer:${WAZUH_VERSION:-4.14.10}
+    image: wazuh/wazuh-indexer:4.14.10@sha256:1d2aeadb9de88c6d17ce12030606425deca5a210cdf5c87008843da38eb629ea
     profiles: [siem]
     hostname: wazuh.indexer
     restart: unless-stopped
@@ -58,7 +58,7 @@ services:
       start_period: 60s
 
   wazuh.manager:
-    image: wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.10}
+    image: wazuh/wazuh-manager:4.14.10@sha256:eabfa7ee4e63acb51c2130fa0583e30f843d030b091cf45a4fbd93d78fa21517
     profiles: [siem]
     hostname: wazuh.manager
     restart: unless-stopped
@@ -111,7 +111,7 @@ services:
     networks: [siem, soar]   # `soar`: integratord posts alerts to the Shuffle webhook
 
   wazuh.dashboard:
-    image: wazuh/wazuh-dashboard:${WAZUH_VERSION:-4.14.10}
+    image: wazuh/wazuh-dashboard:4.14.10@sha256:4d48be7210a291c00a2bd148cbd8bd61a25876e947b81790fd03f7d2aabda95a
     profiles: [siem]
     hostname: wazuh.dashboard
     restart: unless-stopped
@@ -150,7 +150,7 @@ services:
   # One-shot, idempotent: dashboard index patterns (wazuh-archives-*, wazuh-alerts-*) and RETENTION (ISM policies that
   # delete indices after N days). See siem/scripts/siem_setup.sh.
   siem-setup:
-    image: curlimages/curl:8.11.1
+    image: curlimages/curl:8.11.1@sha256:c1fe1679c34d9784c1b0d1e5f62ac0a79fca01fb6377cdd33e90473c6f9f9a69
     profiles: [siem]
     depends_on:
       wazuh.dashboard:
