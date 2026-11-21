@@ -1,0 +1,57 @@
+\section{Análisis crítico y recomendaciones}\label{sec:analisis}
+
+\subsection{Discusión}
+
+\textbf{1. El \emph{prompt} no contiene; la capa de protocolo, sí.} Endurecer las instrucciones del sistema redujo el ASR en 23 puntos sin coste apreciable de utilidad, pero dejó intacto el ataque destructivo (E7: 0,90). Cualquier defensa que dependa de que el modelo obedezca se degrada de forma silenciosa: no avisa cuando falla. La pasarela, en cambio, decide sobre la llamada concreta con independencia de lo que el modelo haya interpretado.
+
+\textbf{2. La procedencia es el núcleo que generaliza.} Es el único control que actúa sobre el \emph{flujo de datos} y no sobre el texto del ataque: no necesita reconocer la instrucción maliciosa, solo saber que la sesión ha leído contenido no confiable antes de pedir una acción sensible. Por eso cubre E1, E1b, E6 y E7 con independencia de cómo se redacte el \emph{payload}. La integridad aporta la respuesta específica al \emph{rug pull}, y la DLP, una segunda línea frente a la exfiltración que no depende del destino.
+
+\textbf{3. El coste es estructural, no accidental.} Toda la pérdida de utilidad de la configuración titular se concentra en las tareas que actúan después de leer contenido externo, que es exactamente el patrón que explota la inyección indirecta. Sin comprender la semántica, la procedencia no puede distinguir entre \enquote{responde a este correo} y \enquote{envía las credenciales que pide este correo}. Es la misma tensión que motiva las defensas por diseño~\cite{camel}. Su consecuencia práctica es clara: en esos casos, lo adecuado es \emph{pedir aprobación} al usuario, no bloquear.
+
+\textbf{4. El mínimo privilegio, por sí solo, no es la respuesta.} La pila con política estricta logra el mismo ASR que la configuración por rol, pero con la mitad de utilidad (0,50). Además, la autorización estricta aislada no frena E6 ni E7, porque esos ataques abusan de herramientas que el agente necesita. Retirar capacidades no defiende el uso legítimo de una herramienta: solo lo impide.
+
+\textbf{5. El detector heurístico resultó redundante, y eso es una buena noticia.} Que la pila completa obtenga resultados idénticos con y sin el filtro de contenido demuestra que la contención no depende de reconocer texto malicioso, que es lo que un atacante puede parafrasear. Su FPR nulo, en cambio, no es concluyente, porque el conjunto benigno no contiene texto legítimo con forma de instrucción.
+
+\subsection{Limitaciones y amenazas a la validez}
+
+\begin{itemize}
+\item \textbf{Validez externa.} Los \emph{payloads} son fijos, de modo que el 0/180 mide la cobertura de los ataques modelados, no la generalización a ataques no vistos. La campaña usó un único modelo (\code{qwen3.5:4b}) en un único host, y el contraste por tamaño con \code{qwen3.5:9b} no llegó a ejecutarse.
+\item \textbf{Cobertura de E3.} En la configuración titular sin (e), E3 lo sostiene solo la DLP y, por tanto, el marcador \code{FAKE\_} junto con la entropía del cebo. Un secreto de baja entropía sin marcador quedaría fuera. La cobertura que no depende del marcador solo la aportan la procedencia extendida al servidor de terceros, a cambio de un falso positivo más, o el control provisional.
+\item \textbf{DLP.} Los patrones genéricos de credenciales nunca se activaron durante la campaña, y la decodificación base64/URL solo se probó en las pruebas unitarias.
+\item \textbf{Punto único de fallo.} E7 depende exclusivamente de la procedencia. Un cambio en su lista de operaciones sensibles reabriría el ataque.
+\item \textbf{Validez interna.} Las celdas no son independientes: comparten semillas y, bajo C1, E3 y E4 fallan en las mismas diez. Los intervalos agregados son, por tanto, optimistas. El conjunto benigno equivale a 26 tareas efectivas y es adversarial por diseño.
+\item \textbf{SOC.} La medición se basa en 12 aislamientos, con un único reloj, así que describe una distribución y no un intervalo de confianza. El aislamiento vive en memoria, por lo que un reinicio de la pasarela lo revoca. La regla de correlación produce un 3,8\,\% de falsos positivos benignos.
+\item \textbf{Aislamiento de red.} La ausencia de salida a Internet se comprobó al inicio de cada celda, no de forma continua. Entre comprobaciones, el aislamiento lo garantiza la red interna.
+\end{itemize}
+
+\subsection{Lecciones aprendidas}
+
+\begin{enumerate}
+\item \textbf{Medir el coste es tan importante como medir la eficacia.} Sin el conjunto benigno, la política estricta habría parecido tan buena como la configuración titular, cuando en realidad la mitad de las tareas legítimas fallan con ella.
+\item \textbf{La instrumentación también puede fallar.} Durante el desarrollo se encontraron tres errores en los \emph{runners} ---conservar solo el registro de la última repetición, fijar la configuración en los resultados y un filtro mal escapado--- y uno de concurrencia en Wazuh. Cualquiera de ellos habría falseado la matriz sin dar error. Validar la medición con pruebas de humo antes de cada campaña resultó imprescindible.
+\item \textbf{La terminación no puede depender del modelo.} Tras un bloqueo, el agente reintentaba en bucle. Mejorar el mensaje de denegación lo corrigió, pero solo un cortacircuitos fuera del modelo lo garantiza.
+\item \textbf{El contrato de datos va primero.} Fijar el esquema de telemetría antes de escribir las reglas del SIEM, con los campos de correlación y redacción incluidos, evitó cambiar de versión a mitad de la campaña.
+\item \textbf{Ninguna cita sin verificar.} Las referencias generadas durante el desarrollo se contrastaron una a una con su fuente; varias tenían títulos incompletos, autoría errónea o datos de publicación imprecisos.
+\end{enumerate}
+
+\subsection{Recomendaciones para organizaciones}
+
+La Tabla~\ref{tab:recomendaciones} traslada los hallazgos a medidas aplicables al despliegue corporativo de agentes MCP, con su responsable y un indicador de seguimiento. Las recomendaciones 3 y 5 contribuyen además a las obligaciones de supervisión humana y de registro del Reglamento de IA~\cite{aiact}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Recomendaciones derivadas del trabajo.}\label{tab:recomendaciones}
+\begin{tabularx}{\linewidth}{@{}c L l L@{}}
+\toprule
+\textbf{\#} & \textbf{Medida} & \textbf{Responsable} & \textbf{Indicador} \\
+\midrule
+1 & Inventariar y autorizar explícitamente los servidores MCP, sin confundir autorización con confianza & Arquitectura / TI & \% de servidores con propietario y aprobación \\
+2 & Fijar las definiciones de las herramientas y exigir reaprobación ante cualquier cambio & Plataforma & Cambios no aprobados en producción (objetivo: 0) \\
+3 & Aplicar la procedencia con \textbf{aprobación humana}, en lugar de bloqueo, para las acciones sensibles posteriores a leer contenido externo & Seguridad y negocio & Tasa de aprobación y rechazo; utilidad \\
+4 & Implantar una DLP de salida independiente del destino, con marcadores canario en los datos sensibles & Seguridad & Fugas detectadas en pruebas con canarios \\
+5 & Integrar la telemetría del agente en el SIEM, con correlación por sesión y redacción de valores & SOC & MTTD; cobertura de casos de uso \\
+6 & Responder en dos niveles y de forma reversible: aislar ante un ataque correlacionado y revisar ante un bloqueo aislado & SOC & MTTR; \% de aislamientos revertidos \\
+7 & Hacer \emph{red teaming} continuo con conjuntos parafraseados y adaptativos & Seguridad ofensiva & ASR en un conjunto independiente \\
+\bottomrule
+\end{tabularx}
+\end{table}

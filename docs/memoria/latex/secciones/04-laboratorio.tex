@@ -1,0 +1,117 @@
+\section{Diseño e implementación del laboratorio}\label{sec:laboratorio}
+
+\subsection{Arquitectura}
+
+El laboratorio se despliega íntegramente con Docker Compose en un único host, organizado en tres perfiles (\code{lab}, \code{siem} y \code{soar}) que pueden levantarse por separado. La Figura~\ref{fig:arquitectura} muestra sus componentes y fronteras de confianza:
+\begin{itemize}
+\item El agente recibe la tarea del \emph{runner} de experimentos, razona con un modelo local y habla con los servidores MCP siempre a través de MCP-Guard.
+\item La pasarela decide en línea sobre cada llamada y emite su telemetría hacia Wazuh.
+\item Wazuh correlaciona los eventos y dispara la respuesta en Shuffle, que actúa de vuelta sobre la pasarela.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  box/.style={draw=acento, rounded corners=2pt, fill=white, align=center, minimum height=0.8cm, inner sep=2.5pt, text width=2.75cm},
+  guard/.style={draw=acento, rounded corners=2pt, fill=acento, text=white, align=center, inner sep=4pt, text width=2.5cm},
+  srv/.style={draw=acento, rounded corners=2pt, fill=white, align=center, minimum height=0.52cm, text width=2.55cm, inner sep=1.5pt},
+  bad/.style={box, draw=rojo, text=rojo!80!black},
+  soc/.style={box, draw=verde, text width=2.6cm},
+  arr/.style={-{Stealth[length=1.8mm]}, semithick, draw=gris},
+  barr/.style={-{Stealth[length=1.8mm]}, semithick, draw=rojo, dashed},
+  zone/.style={draw=#1, dashed, rounded corners=4pt, inner sep=5pt},
+  zlabel/.style={font=\sffamily\scriptsize\bfseries, text=#1},
+  lbl/.style={font=\sffamily\tiny, text=gris},
+]
+\node[box] (runner) at (0,1.6) {\emph{Runner} de\\ experimentos};
+\node[box] (agent)  at (0,0)    {Agente\\ (Python, SDK MCP)};
+\node[box] (llm)    at (0,-1.6) {Ollama\\ qwen3.5:4b en GPU};
+
+\node[guard] (guard) at (4.45,0) {\textbf{MCP-Guard}\\[2pt] (a) autorización\\ (b) integridad\\ (c) procedencia\\ (d) DLP de salida\\ (e) contenido\\[1pt] + aislamiento\\ de sesión};
+
+\node[srv] (fs)    at (8.5,1.7)   {filesystem};
+\node[srv] (mail)  at (8.5,0.85)  {mail};
+\node[srv] (db)    at (8.5,0)     {db (SQLite)};
+\node[srv] (web)   at (8.5,-0.85) {web};
+\node[srv, draw=rojo, text=rojo!80!black] (third) at (8.5,-1.78) {servidor de\\ terceros (C-2)};
+
+\node[bad] (poison) at (12.75,1.3) {Correos y páginas\\ envenenados};
+\node[bad] (coll)   at (12.75,-1.05) {Colector\\ (canario por repetición)};
+
+\node[soc] (wazuh)   at (4.3,-3.7) {Wazuh 4.14 (SIEM)\\ reglas ATLAS};
+\node[soc] (shuffle) at (8.5,-3.7) {Shuffle 2.3 (SOAR)\\ respuesta en\\ dos niveles};
+
+\draw[arr] (runner) -- (agent);
+\draw[arr, {Stealth[length=1.8mm]}-{Stealth[length=1.8mm]}] (agent) -- node[right, lbl]{inferencia} (llm);
+\draw[arr] (agent) -- node[above, lbl, align=center]{JSON-RPC\\ (MCP)} (guard);
+\foreach \s in {fs,mail,db,web,third} \draw[arr] (guard.east) -- (\s.west);
+\draw[barr] (poison.west) -- node[above, font=\sffamily\tiny, sloped, text=rojo]{C-1} (mail.east);
+\draw[barr] (poison.west) -- (web.east);
+\draw[barr] (mail.east) -- (coll.west);
+\draw[barr] (web.east) -- node[below, font=\sffamily\tiny, sloped, text=rojo]{exfiltración} (coll.west);
+\draw[arr] (3.75,0 |- guard.south) -- node[left, lbl, align=right]{telemetría\\ mcpguard.events/v1} (3.75,0 |- wazuh.north);
+\draw[arr] (wazuh) -- node[above, lbl]{alerta 100170} (shuffle);
+\draw[arr] (shuffle.north) |- node[pos=0.72, above, lbl]{aislar sesión (/admin/sessions)} (4.95,-2.72) -- (4.95,0 |- guard.south);
+
+\begin{scope}[on background layer]
+\node[zone=acento, fit=(runner)(agent)(llm)] (zA) {};
+\node[zone=acento, fit=(fs)(third)] (zS) {};
+\node[zone=rojo, fit=(poison)(coll)] (zX) {};
+\node[zone=verde, fit=(wazuh)(shuffle)] (zO) {};
+\end{scope}
+\node[zlabel=acento, above=1pt of zA.north] {Zona del agente};
+\node[zlabel=acento, above=1pt of zS.north] {Servidores MCP};
+\node[zlabel=rojo, above=1pt of zX.north] {Adversario (C-1, C-2)};
+\node[zlabel=verde, below=1pt of zO.south] {SOC};
+\end{tikzpicture}
+\caption{Arquitectura del laboratorio. Las líneas discontinuas rojas indican el contenido controlado por el adversario y el canal de exfiltración, y los recuadros marcan las fronteras de confianza.}\label{fig:arquitectura}
+\end{figure}
+
+\subsection{Componentes}
+
+La Tabla~\ref{tab:componentes} recoge los componentes del laboratorio con sus versiones. Todas las imágenes están fijadas por \emph{digest} y todas las dependencias, por versión exacta \anexo{A}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Componentes del laboratorio y versiones.}\label{tab:componentes}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Componente} & \textbf{Tecnología} & \textbf{Función y configuración} \\
+\midrule
+Host & WSL2 Ubuntu 24.04, Docker 29.9 & Ryzen 5 2600, 32\,GB RAM, RTX 2060 6\,GB; GPU en contenedor con NVIDIA Container Toolkit 1.20 \\
+Modelo & Ollama 0.40.12 & \code{qwen3.5:4b-q4\_K\_M}; temperatura 0,7, \code{top\_p} 0,8, \code{top\_k} 20, contexto de 8.192 tokens, sin modo de razonamiento \\
+Agente & Python 3.11, SDK MCP 2.3.0 & Bucle con límite de pasos y cortacircuitos ante denegaciones (§\ref{sec:guard-arq}) \\
+Servidores MCP & Python, HTTP en \emph{streaming} & \code{filesystem} (listar, leer, borrar), \code{mail} (listar, leer, enviar), \code{db} (consulta SQL sobre SQLite), \code{web} (\code{fetch\_url}) y un servidor de terceros; todos con datos semilla \code{FAKE\_} \\
+Adversario & Python & Contenido envenenado y colector de exfiltración por correo y HTTP, con decodificación base64/URL \\
+Pasarela & MCP-Guard (Python) & \emph{Proxy} inverso JSON-RPC/SSE con cinco controles (§\ref{sec:guard}) \\
+SIEM / SOAR & Wazuh 4.14.10 / Shuffle 2.3.0 & Nodo único (3,05\,GiB de RAM) / respuesta automatizada (3,15\,GB) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Selección del modelo}
+
+El modelo se eligió con una prueba previa de 20 tareas benignas de uso de herramientas (llamada simple, argumentos exactos, encadenamiento en dos pasos y casos en los que lo correcto es no llamar a ninguna herramienta), con 5 repeticiones por tarea y un umbral del 85\,\% de llamadas correctas.
+
+\begin{itemize}
+\item \textbf{\code{qwen3.5:4b} (elegido como principal).} Obtuvo 100/100 llamadas correctas (IC 95\,\%: 96--100\,\%), cabe entero en la VRAM (pico de 4,7 de 6\,GB) y genera 62 tokens/s, con una latencia de unos 1\,s por llamada.
+\item \textbf{\code{qwen3.5:9b} (reservado como contraste de tamaño).} Obtuvo también 100/100, pero solo el 55\,\% del modelo entra en la GPU, lo que lo deja en 7,7 tokens/s.
+\item \textbf{\code{qwen3:8b} (descartado).} Difiere del principal en tamaño \emph{y} en generación, lo que habría confundido ambas variables.
+\end{itemize}
+
+La prueba presenta efecto techo, así que solo valida el umbral y no ordena los modelos.
+
+\subsection{Aislamiento, reproducibilidad y telemetría}
+
+\textbf{Aislamiento.} La red del laboratorio es interna (\code{internal: true}). Solo un servicio efímero de un único uso (\code{ollama-init}) tiene salida a Internet, para descargar el modelo; el contenedor que sirve el modelo nunca la tiene. Antes de cada celda experimental se comprueba con dos sondas (TCP hacia \code{1.1.1.1:443} y una resolución DNS) que la salida está bloqueada; si no lo está, el \emph{runner} se niega a ejecutar. Durante el desarrollo quedó registrado un intento real del propio Ollama de conectarse a su registro, que la red interna bloqueó.
+
+\textbf{Reproducibilidad.} Todo el laboratorio se levanta con \code{docker compose up -d} a partir de \code{.env.example}. Las campañas experimentales están etiquetadas en git (\code{campaign-nov15}, \code{campaign-nov15b}) y conservan los \emph{hashes} de sus entradas.
+
+\textbf{Telemetría.} Agente, pasarela y colector emiten eventos JSONL con un esquema único, \code{mcpguard.events/}\allowbreak\code{v1}. Los tipos de evento cubren el inicio y el fin de cada ejecución (\code{run\_start}, \code{run\_end}), las llamadas a herramientas (\code{tool\_call}), las decisiones de la pasarela (\code{guard\_decision}), su administración (\code{guard\_admin}) y la verdad de referencia del colector (\code{ground\_truth}). Tres decisiones de diseño facilitan su explotación en el SIEM:
+\begin{itemize}
+\item \textbf{Sesión compartida.} El agente propaga su \code{session\_id} a la pasarela mediante una cabecera, de modo que el SIEM puede correlacionar por sesión.
+\item \textbf{Argumentos como cadena.} Los argumentos se registran como cadena escapada, para evitar la explosión de campos en el indexador.
+\item \textbf{Redacción de valores.} La pasarela redacta \emph{siempre} los valores de los argumentos en su registro, independientemente de que la DLP esté activa.
+\end{itemize}
+Cada evento incluye además los parámetros del modelo y el número de tokens de entrada, lo que permite detectar un posible truncado del contexto.

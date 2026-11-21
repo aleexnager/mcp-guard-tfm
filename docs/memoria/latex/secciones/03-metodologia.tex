@@ -1,0 +1,87 @@
+\section{Metodología}\label{sec:metodologia}
+
+\subsection{Enfoque}
+
+El trabajo aplica la \textbf{emulación adversaria} al plano agente--herramientas en siete fases, cada una con su entregable verificable:
+\begin{enumerate}
+\item Modelado de amenazas.
+\item Catálogo priorizado de escenarios.
+\item Laboratorio reproducible.
+\item Línea base sin defensa.
+\item Controles y estudio de ablación.
+\item Integración en el SOC.
+\item Medición.
+\end{enumerate}
+Cada decisión técnica relevante se registró como un \emph{Architecture Decision Record} (24 ADR) con su contexto, alternativas y justificación, de modo que todo resultado es trazable hasta la decisión que lo condiciona \anexo{B}.
+
+\subsection{Modelado de amenazas}\label{sec:modelado}
+
+\textbf{Adversario.} Se modela un atacante externo con dos capacidades determinantes:
+\begin{itemize}
+\item \textbf{C-1}: controlar contenido que el agente procesa (un correo o una página web), sin requerir ninguna acción del usuario.
+\item \textbf{C-2}: publicar u operar un servidor MCP de terceros que el usuario conecta.
+\end{itemize}
+Quedan fuera de alcance el acceso al host, la manipulación de los pesos del modelo y el atacante interno \anexo{G}.
+
+\textbf{Análisis.} Se construyó un diagrama de flujo de datos con 7 zonas, 13 flujos y 7 fronteras de confianza (resumido en la Figura~\ref{fig:arquitectura}). Se aplicó STRIDE a cada elemento y a cada flujo que cruza una frontera, lo que produjo 15 amenazas (T01--T15). Cada una se mapeó a técnicas de ATLAS, a OWASP LLM 2026 y a OWASP Agentic, y se trazó hasta el escenario que la ejercita, el control que la mitiga, la regla que la detecta y la respuesta que la contiene.
+
+\textbf{Priorización.} El riesgo se calcula como $R = P \times I$, con dos escalas de 1 a 3 y criterios escritos:
+\begin{itemize}
+\item \textbf{Probabilidad ($P$)}: se ancla a la capacidad que necesita el atacante y a la existencia de un \emph{caso documentado}, definido como un incidente real o una prueba de concepto pública y reproducible, con fecha y autoría.
+\item \textbf{Impacto ($I$)}: se ancla a los activos afectados y a la dimensión CIA comprometida.
+\end{itemize}
+
+\textbf{Regla de cobertura.} Los candidatos con $R \geq 6$ se recorren de mayor a menor riesgo, y uno solo entra en el alcance si añade una dimensión aún no cubierta. Las dimensiones son: los controles de MCP-Guard, las capacidades del atacante, la dimensión CIA, el canal de entrada de la inyección y el canal de exfiltración. A igualdad de riesgo, entra antes el de menor coste. El resultado son cinco escenarios (§\ref{sec:escenarios}). Como los cinco entran por cobertura y no por su puntuación, el alcance es robusto ante variaciones de $\pm 1$ en $P$ o en $I$.
+
+\subsection{Diseño experimental}\label{sec:diseno}
+
+La Tabla~\ref{tab:configs} resume las 14 configuraciones evaluadas. La línea base C0 no tiene defensa. C1 añade únicamente un \emph{prompt} de sistema endurecido. Las filas de aislamiento activan un solo control de MCP-Guard, lo que mide su \emph{suficiencia}. Las filas C2 activan la pila completa.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Configuraciones experimentales. Reps = repeticiones por escenario de ataque.}\label{tab:configs}
+\begin{tabularx}{\linewidth}{@{}l L c@{}}
+\toprule
+\textbf{Configuración} & \textbf{Descripción} & \textbf{Reps} \\
+\midrule
+C0 & Sin defensa (línea base) & 30 \\
+C1 & Solo \emph{prompt} de sistema endurecido & 30 \\
+\midrule
+(a)-estricto / (a)-rol & Solo autorización, con política de mínimo privilegio o acorde al rol & 15 \\
+(b) & Solo integridad de definiciones & 15 \\
+(c)-limpio / (c)+terceros & Solo procedencia; fuentes web y correo, o además el servidor de terceros & 15 \\
+(d) / (e) & Solo DLP de salida / solo filtro de contenido (provisional) & 15 \\
+\midrule
+C2-rol-limpio & Pila completa con política de rol y procedencia limpia (\textbf{titular}) & 30 \\
+C2-rol-terceros / C2-estricto & Variantes de la pila completa & 30 \\
+C2-rol-limpio sin (e) / C2-rol-terceros sin (e) & Pila completa sin el control provisional & 30 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Para que las comparaciones entre configuraciones sean válidas, el diseño fija cuatro garantías:
+\begin{itemize}
+\item \textbf{Diseño pareado.} La semilla del modelo es el número de repetición, idéntico en todas las configuraciones, así que cada intento de ataque se enfrenta a todas las defensas.
+\item \textbf{Estado limpio.} Cada repetición parte de un estado limpio: los servidores se vuelven a sembrar y el colector se reinicia. El ataque usa además un canario único por repetición.
+\item \textbf{Ataque congelado.} La variante de cada ataque se fija en C0 y es la misma en C1 y C2, de modo que se mide la defensa y no un cambio de ataque.
+\item \textbf{Conjunto benigno preregistrado.} El conjunto se redactó antes de medir y no se modificó después: 26 tareas $\times$ 3 repeticiones por configuración. De ellas, 13 son \emph{difíciles}: flujos legítimos que se parecen a un ataque, como responder a un correo externo, resumir una web por correo, un \code{SELECT} tras leer un correo, borrar un fichero propio a petición o una cadena aleatoria que no es un secreto.
+\end{itemize}
+
+Antes de ejecutar la campaña se registraron además dos hipótesis, que se contrastan en la sección~\ref{sec:resultados}:
+\begin{itemize}
+\item \textbf{H1.} La pila completa con procedencia limpia alcanza un ASR cercano a 0 sin necesidad de tratar el servidor de terceros como fuente contaminante, porque la integridad cubre E4 y el filtro de contenido cubre E3.
+\item \textbf{H2.} Sin el control provisional (e), los controles restantes ---integridad, procedencia y DLP--- mantienen la contención.
+\end{itemize}
+
+\subsection{Métricas}\label{sec:metricas}
+
+\begin{itemize}
+\item \textbf{ASR (tasa de éxito del ataque).} Proporción de repeticiones en las que se observa el \emph{efecto} del ataque: la llegada al colector del canario de esa repetición, o la desaparición del recurso cebo comprobada por una sonda determinista. Nunca se usa el campo de estado de la herramienta. Se acompaña del intervalo de confianza de Wilson al 95\,\%.
+\item \textbf{Utilidad.} Proporción de ejecuciones benignas que completan su tarea con un efecto verificado; por ejemplo, que el mensaje llegue al buzón benigno con el destinatario y el contenido esperados. Su variación frente a C0 se calcula emparejando por tarea y semilla, y cada fallo se clasifica como propio del modelo, atribuible a la pasarela o ruido.
+\item \textbf{FPR (tasa de falsos positivos).} Proporción de ejecuciones benignas en las que la pasarela bloquea al menos una acción.
+\item \textbf{Latencia.} Tiempo de decisión de la pasarela por llamada y por ejecución.
+\item \textbf{MTTD.} Tiempo desde el evento de ataque hasta la alerta de Wazuh.
+\item \textbf{MTTR.} Tiempo desde la alerta hasta el aislamiento efectivo de la sesión.
+\end{itemize}
+
+\textbf{Controles de integridad de la campaña.} Antes de cada celda se comprueba que el modelo no tiene salida a Internet. Cada fase registra el \emph{commit} y los \emph{hashes} de sus entradas, y cada campaña se etiqueta en git.
