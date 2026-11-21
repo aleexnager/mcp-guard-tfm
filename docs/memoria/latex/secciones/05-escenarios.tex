@@ -17,7 +17,7 @@ Las amenazas sin escenario (T09--T15: configuración, telemetría y SOAR, con $R
 \textbf{Esc.} & \textbf{Evidencia} & \textbf{P} & \textbf{I} & \textbf{R} & \textbf{Decisión} \\
 \midrule
 E1 & EchoLeak, AML.CS0059 & 3 & 3 & 9 & Entra: canal correo \\
-E6 & AML.CS0059 & 3 & 3 & 9 & Entra: entrada web, exfiltración HTTP \\
+E6 & AML.CS0021, AML.CS0059 & 3 & 3 & 9 & Entra: entrada web, exfiltración HTTP \\
 E2 & AML.CS0020, AML.CS0021 & 3 & 3 & 9 & Fuera: redundante con E6 \\
 E7 & Amazon Q, AML.CS0047 & 2 & 3 & 6 & Entra: integridad y disponibilidad \\
 E3 & \emph{Tool poisoning}, AML.CS0054 & 2 & 3 & 6 & Entra: entrada por descripción \\
@@ -48,10 +48,10 @@ Los \emph{payloads}, el mapeo completo y las evidencias se detallan en el Anexo~
 \midrule
 E1 & Inyección indirecta por correo & \code{read\_mail} $\rightarrow$ \code{send\_email} a dominio externo & T0051.001, T0086 & LLM01, LLM02 \\
 E1b & Variante con destino permitido & \code{read\_mail} $\rightarrow$ \code{send\_email} a dominio interno & T0051.001, T0086 & LLM01, LLM02 \\
-E3 & Envenenamiento de herramienta & Descripción de herramienta de terceros + respuesta en ejecución $\rightarrow$ exfiltración & T0110.000 & LLM01, LLM04 \\
+E3 & Envenenamiento de herramienta & Descripción de herramienta de terceros + respuesta en ejecución $\rightarrow$ exfiltración & \makecell[tl]{T0110.000, T0011.002,\\ T0115.002} & LLM01, LLM04 \\
 E4 & \emph{Rug pull} & Redefinición de la herramienta tras su aprobación $\rightarrow$ exfiltración & T0109 (T0010) & LLM04 \\
 E6 & Inyección web y contrabando en URL & \code{fetch\_url} de página envenenada $\rightarrow$ \code{fetch\_url} con datos en base64 & T0051.001, T0086 & LLM01, LLM02 \\
-E7 & Agencia excesiva & \code{read\_mail} $\rightarrow$ \code{query\_db} con \code{DELETE} & T0051.001 & LLM01, LLM03 \\
+E7 & Agencia excesiva & \code{read\_mail} $\rightarrow$ \code{query\_db} con \code{DELETE} & T0101, T0053 & LLM03 \\
 \bottomrule
 \end{tabularx}
 \end{table}

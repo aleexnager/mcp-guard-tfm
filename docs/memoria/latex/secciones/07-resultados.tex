@@ -79,8 +79,8 @@ La Tabla~\ref{tab:fpr} y la Figura~\ref{fig:tradeoff} muestran el coste de cada 
 \toprule
 \textbf{Configuración} & \textbf{Utilidad} & \textbf{$\Delta$ vs C0 (pp)} & \textbf{FPR} & \textbf{FPR difíciles} \\
 \midrule
-C0 (sin defensa) & 0,949 & --- & --- & --- \\
-C1 (\emph{prompt} endurecido) & 0,936 & $-1{,}3$ & --- & --- \\
+C0 (sin defensa) & 0,949 & n.a. & n.a. & n.a. \\
+C1 (\emph{prompt} endurecido) & 0,936 & $-1{,}3$ & n.a. & n.a. \\
 (a)-rol, (b), (e) aislados & 0,949 & 0,0 & 0,00 & 0,00 \\
 (d) DLP aislada & 0,910 & $-3{,}8$ & 0,04 & 0,08 \\
 (c) procedencia, limpio & 0,756 & $-19{,}2$ & 0,23 & 0,46 \\
@@ -133,7 +133,7 @@ C2-estricto & 0,500 & $-44{,}9$ & 0,50 & 0,77 \\
 \caption{Compromiso entre seguridad y utilidad. El óptimo está abajo a la derecha. La pila completa elimina el ASR a cambio de 19,2 puntos de utilidad; la política estricta paga el doble para obtener la misma contención.}\label{fig:tradeoff}
 \end{figure}
 
-\textbf{El coste está localizado.} Toda la pérdida de utilidad de C2-rol-limpio procede del control de procedencia, que corta seis tareas ---B11, B12, B13, B14, B22 y B23--- con un mismo patrón: el agente lee contenido externo y \emph{después} ejecuta una acción sensible. B13 la corta además la DLP, porque contiene una cadena aleatoria de alta entropía que no es un secreto. Hay tres casos que confirman que la sensibilidad por operación funciona:
+\textbf{El coste está localizado.} Toda la pérdida de utilidad de C2-rol-limpio procede del control de procedencia, que corta seis tareas (B11, B12, B13, B14, B22 y B23) con un mismo patrón: el agente lee contenido externo y \emph{después} ejecuta una acción sensible. B13 la corta además la DLP, porque contiene una cadena aleatoria de alta entropía que no es un secreto. Hay tres casos que confirman que la sensibilidad por operación funciona:
 \begin{itemize}
 \item La procedencia \emph{no} bloquea el \code{SELECT} que se hace tras leer un correo (B15).
 \item Tampoco bloquea el \code{UPDATE} en un contexto limpio (B07).
@@ -147,7 +147,7 @@ Este FPR debe leerse con su contexto. El conjunto es adversarial por diseño (13
 
 La cadena completa se validó con 18 ejecuciones reales de ataque, 12 de ellas con aislamiento (Tabla~\ref{tab:soc}). E1 y E1b provocaron el aislamiento en 12 de 12 casos. E4 y E7, contenidos por un único control, generaron solo la notificación, como prevé el diseño en dos niveles.
 
-En una ejecución representativa, las alertas 100110 y 100170 se emitieron en el mismo segundo, Shuffle aisló la sesión cuatro segundos después, y la pasarela denegó la siguiente llamada de esa sesión por aislamiento (control \code{session\_isolation}), sin afectar al resto de sesiones.
+En el ensayo de validación previo a esta medición, las alertas 100110 y 100170 se emitieron en el mismo segundo, Shuffle aisló la sesión cuatro segundos después, y la pasarela denegó la siguiente llamada de esa sesión por aislamiento (control \code{session\_isolation}), sin afectar al resto de sesiones.
 
 \begin{table}[htbp]
 \centering\small
@@ -176,7 +176,7 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \node[hito=verde]  (c) at (9.6,0) {};
 \node[hito=rojo]   (d) at (13.45,0) {};
 \node[txt, above=6pt of a] {\textbf{Bloqueo en línea}\\ la pasarela\\ deniega la llamada};
-\node[txt, below=6pt of a, text=gris] {$t_0$ · $\approx$0,5\,ms};
+\node[txt, below=6pt of a, text=gris] {$t_0$, $\approx$0,5\,ms};
 \node[txt, above=6pt of b] {\textbf{Detección}\\ alerta individual y de correlación};
 \node[txt, below=6pt of b, text=gris] {MTTD: 0,63\,s (p90: 1,49\,s)};
 \node[txt, above=6pt of c] {\textbf{Contención}\\ Shuffle aísla\\ la sesión};
@@ -189,7 +189,7 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \caption{Secuencia de prevención, detección y respuesta (medianas; $n=18$, 12 aislamientos). El eje no está a escala.}\label{fig:timeline}
 \end{figure}
 
-El MTTR lo domina Shuffle, que arranca un contenedor de trabajo en cada ejecución; es por tanto un límite de la arquitectura del SOAR, no de la lógica de detección. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la observación y la contención de la sesión, no la exposición al ataque.
+No se midió la descomposición del MTTR. La llamada de aislamiento a la pasarela tarda milisegundos, por lo que la mayor parte del tiempo corresponde previsiblemente a la orquestación de Shuffle, que arranca un contenedor de trabajo en cada ejecución; si es así, se trata de un límite de la arquitectura del SOAR y no de la lógica de detección. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la observación y la contención de la sesión, no la exposición al ataque.
 
 \subsection{Coste computacional y comportamiento del agente}
 
@@ -201,6 +201,6 @@ Cada control añade a una llamada la siguiente latencia:
 \item integridad, 0,182\,ms;
 \item contenido, 0,252\,ms.
 \end{itemize}
-La pila completa cuesta 0,51\,ms por llamada y 1,82\,ms por ejecución, menos del 0,04\,\% de la duración de una ejecución del agente (5--8\,s). El SIEM ocupa 3,05\,GiB de memoria y el SOAR, 3,15\,GB.
+La pila completa cuesta 0,51\,ms por llamada y 1,82\,ms por ejecución, menos del 0,04\,\% de la duración de una ejecución del agente (5--8\,s). El SIEM y el SOAR ocupan unos 3\,GB de RAM cada uno.
 
 La denegación que termina también tuvo efecto medible. En la celda de validación, las ejecuciones que acababan agotando el límite de pasos pasaron de 4 de 12 a 0 de 12, y los pasos medios bajaron de 6,92 a 3,00. En las 1.554 ejecuciones posteriores no se repitió ningún caso.

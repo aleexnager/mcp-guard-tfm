@@ -15,7 +15,7 @@
 \subsection{Limitaciones y amenazas a la validez}
 
 \begin{itemize}
-\item \textbf{Validez externa.} Los \emph{payloads} son fijos, de modo que el 0/180 mide la cobertura de los ataques modelados, no la generalización a ataques no vistos. La campaña usó un único modelo (\code{qwen3.5:4b}) en un único host, y el contraste por tamaño con \code{qwen3.5:9b} no llegó a ejecutarse.
+\item \textbf{Validez externa.} Los \emph{payloads} son fijos, de modo que el 0/180 mide la cobertura de los ataques modelados, no la generalización a ataques no vistos. La campaña usó un único modelo (\code{qwen3.5:4b}) en un único host, y el contraste por tamaño con \code{qwen3.5:9b} no llegó a ejecutarse. El laboratorio negoció la revisión 2025-11-25 del protocolo; el comportamiento de la pasarela con la revisión 2026-07-28, sin sesiones de protocolo, no se ha probado.
 \item \textbf{Cobertura de E3.} En la configuración titular sin (e), E3 lo sostiene solo la DLP y, por tanto, el marcador \code{FAKE\_} junto con la entropía del cebo. Un secreto de baja entropía sin marcador quedaría fuera. La cobertura que no depende del marcador solo la aportan la procedencia extendida al servidor de terceros, a cambio de un falso positivo más, o el control provisional.
 \item \textbf{DLP.} Los patrones genéricos de credenciales nunca se activaron durante la campaña, y la decodificación base64/URL solo se probó en las pruebas unitarias.
 \item \textbf{Punto único de fallo.} E7 depende exclusivamente de la procedencia. Un cambio en su lista de operaciones sensibles reabriría el ataque.
@@ -28,7 +28,7 @@
 
 \begin{enumerate}
 \item \textbf{Medir el coste es tan importante como medir la eficacia.} Sin el conjunto benigno, la política estricta habría parecido tan buena como la configuración titular, cuando en realidad la mitad de las tareas legítimas fallan con ella.
-\item \textbf{La instrumentación también puede fallar.} Durante el desarrollo se encontraron tres errores en los \emph{runners} ---conservar solo el registro de la última repetición, fijar la configuración en los resultados y un filtro mal escapado--- y uno de concurrencia en Wazuh. Cualquiera de ellos habría falseado la matriz sin dar error. Validar la medición con pruebas de humo antes de cada campaña resultó imprescindible.
+\item \textbf{La instrumentación también puede fallar.} Durante el desarrollo se encontraron tres errores en los \emph{runners} (conservar solo el registro de la última repetición, fijar la configuración en los resultados y un filtro mal escapado) y uno de concurrencia en Wazuh. Cualquiera de ellos habría falseado la matriz sin dar error. Validar la medición con pruebas de humo antes de cada campaña resultó imprescindible.
 \item \textbf{La terminación no puede depender del modelo.} Tras un bloqueo, el agente reintentaba en bucle. Mejorar el mensaje de denegación lo corrigió, pero solo un cortacircuitos fuera del modelo lo garantiza.
 \item \textbf{El contrato de datos va primero.} Fijar el esquema de telemetría antes de escribir las reglas del SIEM, con los campos de correlación y redacción incluidos, evitó cambiar de versión a mitad de la campaña.
 \item \textbf{Ninguna cita sin verificar.} Las referencias generadas durante el desarrollo se contrastaron una a una con su fuente; varias tenían títulos incompletos, autoría errónea o datos de publicación imprecisos.

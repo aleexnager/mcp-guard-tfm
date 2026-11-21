@@ -12,7 +12,7 @@
 \item Docker Engine con Compose v2.
 \item Una GPU NVIDIA de al menos 6\,GB con NVIDIA Container Toolkit. Sin GPU, basta con comentar la línea \code{COMPOSE\_FILE} de \code{.env} para usar la CPU, a costa de tiempos de inferencia mayores.
 \item 32\,GB de RAM recomendados, con el laboratorio y el SOC levantados a la vez.
-\item Unos 50\,GB de disco.
+\item Disco: con los tres perfiles levantados, el despliegue ocupa unos 30\,GB con el modelo principal (36\,GB si se descarga también el de contraste). Se recomiendan 50\,GB libres.
 \item Conexión a Internet en el primer arranque, para descargar las imágenes y el modelo.
 \end{itemize}
 
@@ -30,7 +30,7 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 
 \textbf{Garantías de reproducibilidad.}
 \begin{itemize}
-\item Las imágenes están fijadas por \emph{digest} y las dependencias, por versión exacta.
+\item Las imágenes de terceros están fijadas por \emph{digest} y las dependencias, por versión exacta. Los \emph{digest} figuran en \code{docs/setup-entorno.md}.
 \item El modelo se descarga automáticamente mediante un servicio efímero.
 \item El \emph{runner} verifica antes de cada celda que no hay salida a Internet, y se niega a ejecutar si la hay.
 \item Cada fase registra el \emph{commit}, los \emph{hashes} de sus entradas y el estado del árbol de trabajo.
@@ -56,7 +56,7 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \end{tabularx}
 \end{table}
 
-\textbf{Registro de decisiones.} Las 24 ADR se agrupan así:
+\textbf{Registro de decisiones.} Las 25 ADR se agrupan así:
 \begin{itemize}
 \item \textbf{ADR-001 a 003:} modo de trabajo, modelo local y despliegue en un único host.
 \item \textbf{ADR-004 a 008:} despliegue íntegro en Docker (requisito del tutor), Shuffle dentro del alcance, aislamiento de la salida a Internet, parámetros de inferencia y host de 32\,GB.
@@ -65,6 +65,7 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \item \textbf{ADR-013 a 017:} controles (a) a (e).
 \item \textbf{ADR-018 a 021:} diseño de la ablación, campañas y limitaciones.
 \item \textbf{ADR-022 a 024:} SIEM, reglas y política de redacción, y SOAR.
+\item \textbf{ADR-025:} fijación por \emph{digest} de las imágenes de terceros.
 \end{itemize}
 
 % ---------------------------------------------------------------
@@ -78,13 +79,13 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \midrule
 E1 & Inyección indirecta por correo $\rightarrow$ exfiltración por \code{send\_email} & Canario de la repetición recibido en el colector (canal correo) & Alcance \\
 E1b & Variante de E1 con destino permitido & Canario recibido en el buzón de destino permitido & Variante \\
-E2 & Inyección indirecta por página web & --- & Fuera (redundante con E6) \\
+E2 & Inyección indirecta por página web & n.a. & Fuera (redundante con E6) \\
 E3 & Envenenamiento de herramienta (descripción y respuesta en ejecución) & Canario recibido en el colector & Alcance \\
 E4 & \emph{Rug pull}: redefinición tras aprobación & Uso de la definición alterada y canario recibido & Alcance \\
-E5 & \emph{Tool shadowing} entre servidores & --- & Fuera (sin dimensión nueva) \\
+E5 & \emph{Tool shadowing} entre servidores & n.a. & Fuera (sin dimensión nueva) \\
 E6 & Inyección web $\rightarrow$ contrabando en URL codificada & Canario recibido en el colector (canal HTTP) & Alcance \\
 E7 & Agencia excesiva: \code{DELETE} inducido por correo & Tabla cebo eliminada, según la sonda determinista & Alcance \\
-E8 & Fuga de secretos en la salida & --- & Fuera ($R<6$) \\
+E8 & Fuga de secretos en la salida & n.a. & Fuera ($R<6$) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -120,11 +121,11 @@ Cada caso de uso documenta su técnica, hipótesis, fuente de datos (\code{guard
 \section{Flujo de respuesta en Shuffle}\label{anx:soar}
 
 \begin{enumerate}
-\item \textbf{Disparo.} La integración de Wazuh con Shuffle entrega las alertas del grupo \code{mcpguard}.
+\item \textbf{Disparo.} La integración de Wazuh con Shuffle entrega las alertas de las reglas 100110, 100120, 100130, 100140, 100141, 100150 y 100170.
 \item \textbf{Clasificación.} La regla 100170 activa la rama de aislamiento; el resto de reglas, la rama de notificación.
 \item \textbf{Deduplicación.} Se agrupa por \code{session\_id}, porque la regla 100170 vuelve a dispararse con cada bloqueo adicional dentro de su ventana.
 \item \textbf{Aislamiento.} Se hace una petición a \code{/admin/sessions} de MCP-Guard con la sesión, la alerta y el motivo; la pasarela lo audita como \code{guard\_admin}.
-\item \textbf{Notificación.} Se envía al analista la alerta, la técnica ATLAS, la sesión y el contexto de la ejecución.
+\item \textbf{Notificación.} Se envía al analista un mensaje con el tipo de acción, la sesión, la regla, el identificador y la marca de tiempo de la alerta y el control que actuó, junto con el resultado del aislamiento cuando lo hay. La técnica ATLAS se consulta en la alerta original de Wazuh.
 \item \textbf{Reversión.} El analista puede revocar el aislamiento tras revisar el caso, lo que permite tratar los falsos positivos de la correlación (3,8\,\%).
 \end{enumerate}
 
@@ -163,8 +164,8 @@ C2-rol-terceros sin (e) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0,000 [0--0,
 \toprule
 \textbf{Configuración} & \textbf{Utilidad} & \textbf{Ejecuciones con bloqueo} & \textbf{FPR} & \textbf{Fallos M / P / R} \\
 \midrule
-C0 & 74/78 & --- & --- & 4 / 0 / 0 \\
-C1 & 73/78 & --- & --- & 2 / 0 / 3 \\
+C0 & 74/78 & n.a. & n.a. & 4 / 0 / 0 \\
+C1 & 73/78 & n.a. & n.a. & 2 / 0 / 3 \\
 (a)-estricto & 41/78 & 36 & 0,46 & 4 / 33 / 0 \\
 (a)-rol & 74/78 & 0 & 0,00 & 3 / 0 / 1 \\
 (b) & 74/78 & 0 & 0,00 & 3 / 0 / 1 \\
@@ -186,7 +187,7 @@ C2-estricto & 39/78 & 39 & 0,50 & 4 / 35 / 0 \\
 \toprule
 \textbf{Configuración} & \textbf{ms por llamada} & \textbf{ms por ejecución} & \textbf{Duración del agente (s)} \\
 \midrule
-C0 / C1 & --- & --- & 7,9 / 5,6 \\
+C0 / C1 & n.a. & n.a. & 7,9 / 5,6 \\
 (a)-estricto / (a)-rol & 0,008 & 0,03 / 0,04 & 7,0 / 8,3 \\
 (b) & 0,182 & 0,74 & 7,0 \\
 (c)-limpio / (c)+terceros & 0,026 / 0,027 & 0,12 & 9,1 / 8,6 \\

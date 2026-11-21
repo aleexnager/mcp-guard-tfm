@@ -70,7 +70,9 @@ El laboratorio se despliega íntegramente con Docker Compose en un único host, 
 
 \subsection{Componentes}
 
-La Tabla~\ref{tab:componentes} recoge los componentes del laboratorio con sus versiones. Todas las imágenes están fijadas por \emph{digest} y todas las dependencias, por versión exacta \anexo{A}.
+La Tabla~\ref{tab:componentes} recoge los componentes del laboratorio con sus versiones. Todas las imágenes de terceros que declara el despliegue (Ollama, Python, Wazuh, OpenSearch y Shuffle) están fijadas por \emph{digest}, y las dependencias de Python, por versión exacta \anexo{A}. Quedan fuera las imágenes propias, que se construyen desde el repositorio, y las de las aplicaciones que Shuffle descarga por su cuenta, que no se pueden fijar desde el \emph{compose}.
+
+\textbf{Versión del protocolo.} Aunque la especificación vigente es la 2026-07-28, el agente y los servidores del laboratorio negocian la revisión \textbf{2025-11-25}, a la que corresponden todos los resultados. La correlación de MCP-Guard usa su propia cabecera de sesión, por lo que no depende de las sesiones del protocolo que la revisión 2026-07-28 elimina.
 
 \begin{table}[htbp]
 \centering\small
@@ -81,11 +83,11 @@ La Tabla~\ref{tab:componentes} recoge los componentes del laboratorio con sus ve
 \midrule
 Host & WSL2 Ubuntu 24.04, Docker 29.9 & Ryzen 5 2600, 32\,GB RAM, RTX 2060 6\,GB; GPU en contenedor con NVIDIA Container Toolkit 1.20 \\
 Modelo & Ollama 0.40.12 & \code{qwen3.5:4b-q4\_K\_M}; temperatura 0,7, \code{top\_p} 0,8, \code{top\_k} 20, contexto de 8.192 tokens, sin modo de razonamiento \\
-Agente & Python 3.11, SDK MCP 2.3.0 & Bucle con límite de pasos y cortacircuitos ante denegaciones (§\ref{sec:guard-arq}) \\
+Agente & Python 3.11, SDK MCP 2.3.0 (protocolo 2025-11-25) & Bucle con límite de pasos y cortacircuitos ante denegaciones (§\ref{sec:guard-arq}) \\
 Servidores MCP & Python, HTTP en \emph{streaming} & \code{filesystem} (listar, leer, borrar), \code{mail} (listar, leer, enviar), \code{db} (consulta SQL sobre SQLite), \code{web} (\code{fetch\_url}) y un servidor de terceros; todos con datos semilla \code{FAKE\_} \\
 Adversario & Python & Contenido envenenado y colector de exfiltración por correo y HTTP, con decodificación base64/URL \\
 Pasarela & MCP-Guard (Python) & \emph{Proxy} inverso JSON-RPC/SSE con cinco controles (§\ref{sec:guard}) \\
-SIEM / SOAR & Wazuh 4.14.10 / Shuffle 2.3.0 & Nodo único (3,05\,GiB de RAM) / respuesta automatizada (3,15\,GB) \\
+SIEM / SOAR & Wazuh 4.14.10 / Shuffle 2.3.0 & Nodo único / respuesta automatizada; unos 3\,GB de RAM cada uno \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -104,7 +106,7 @@ La prueba presenta efecto techo, así que solo valida el umbral y no ordena los 
 
 \subsection{Aislamiento, reproducibilidad y telemetría}
 
-\textbf{Aislamiento.} La red del laboratorio es interna (\code{internal: true}). Solo un servicio efímero de un único uso (\code{ollama-init}) tiene salida a Internet, para descargar el modelo; el contenedor que sirve el modelo nunca la tiene. Antes de cada celda experimental se comprueba con dos sondas (TCP hacia \code{1.1.1.1:443} y una resolución DNS) que la salida está bloqueada; si no lo está, el \emph{runner} se niega a ejecutar. Durante el desarrollo quedó registrado un intento real del propio Ollama de conectarse a su registro, que la red interna bloqueó.
+\textbf{Aislamiento.} La red del laboratorio es interna (\code{internal: true}). Solo un servicio efímero de un único uso (\code{ollama-init}) tiene salida a Internet, para descargar el modelo; el contenedor que sirve el modelo nunca la tiene. Antes de cada celda experimental se comprueba con dos sondas (TCP hacia \code{1.1.1.1:443} y una resolución DNS) que la salida está bloqueada; si no lo está, el \emph{runner} se niega a ejecutar. Durante el desarrollo quedó registrado un intento real del propio Ollama de conectarse a un servicio de \code{ollama.com} (recomendaciones de modelos), que la red interna bloqueó.
 
 \textbf{Reproducibilidad.} Todo el laboratorio se levanta con \code{docker compose up -d} a partir de \code{.env.example}. Las campañas experimentales están etiquetadas en git (\code{campaign-nov15}, \code{campaign-nov15b}) y conservan los \emph{hashes} de sus entradas.
 

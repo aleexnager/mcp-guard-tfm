@@ -2,7 +2,7 @@
 
 \subsection{Agentes de IA y Model Context Protocol}
 
-Un agente de IA ejecuta un bucle en el que el modelo recibe la tarea y la lista de herramientas disponibles, decide qué herramienta invocar y con qué argumentos, recibe el resultado en su contexto y repite hasta completar la tarea. MCP estandariza la conexión entre ese agente y las herramientas mediante una arquitectura cliente--servidor sobre JSON-RPC 2.0: la aplicación anfitriona mantiene un cliente por servidor, y cada servidor expone \emph{herramientas} (acciones), \emph{recursos} (datos) y \emph{prompts}~\cite{mcp}. El cliente descubre las herramientas con \code{tools/list}, que devuelve para cada una un nombre, una descripción en lenguaje natural y un esquema JSON de argumentos, y las ejecuta con \code{tools/call}.
+Un agente de IA ejecuta un bucle en el que el modelo recibe la tarea y la lista de herramientas disponibles, decide qué herramienta invocar y con qué argumentos, recibe el resultado en su contexto y repite hasta completar la tarea. MCP estandariza la conexión entre ese agente y las herramientas mediante una arquitectura cliente-servidor sobre JSON-RPC 2.0: la aplicación anfitriona mantiene un cliente por servidor, y cada servidor expone \emph{herramientas} (acciones), \emph{recursos} (datos) y \emph{prompts}~\cite{mcp}. El cliente descubre las herramientas con \code{tools/list}, que devuelve para cada una un nombre, una descripción en lenguaje natural y un esquema JSON de argumentos, y las ejecuta con \code{tools/call}.
 
 Desde el punto de vista de la seguridad, cuatro propiedades del diseño son relevantes:
 \begin{itemize}

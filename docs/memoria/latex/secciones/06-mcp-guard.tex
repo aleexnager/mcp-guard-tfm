@@ -37,7 +37,7 @@ La Tabla~\ref{tab:controles} resume los cinco controles. Las decisiones de dise�
 \end{tabularx}
 \end{table}
 
-Por último, la pasarela expone una API de administración (\code{/admin/sessions}) que permite aislar una sesión ---toda llamada posterior se deniega con \code{control=session\_isolation}---, revocar ese aislamiento y listar las sesiones aisladas. Cada operación queda auditada como evento \code{guard\_admin}.
+Por último, la pasarela expone una API de administración (\code{/admin/sessions}) que permite aislar una sesión (toda llamada posterior se deniega con \code{control=session\_isolation}), revocar ese aislamiento y listar las sesiones aisladas. Cada operación queda auditada como evento \code{guard\_admin}.
 
 \subsection{Integración con el SIEM: casos de uso en Wazuh}\label{sec:siem}
 
@@ -50,11 +50,11 @@ Wazuh lee el registro de la pasarela mediante su \emph{logcollector}, sin necesi
 \toprule
 \textbf{Regla} & \textbf{Origen} & \textbf{Técnica ATLAS y significado} & \textbf{Nivel} \\
 \midrule
-100110 & Procedencia & AML.T0051.001 · inyección indirecta contenida & 10 \\
-100120 & Integridad & AML.T0109 (padre AML.T0010) · definición de herramienta alterada & 12 \\
-100130 & DLP & AML.T0086 · exfiltración mediante herramienta del agente & 12 \\
-100140 / 100141 & Contenido & AML.T0051.001 / AML.T0110.000 · instrucción en resultado o en descripción & 10 \\
-100150 & Autorización & AML.T0053 · llamada fuera de política & 7 \\
+100110 & Procedencia & AML.T0051.001: inyección indirecta contenida & 10 \\
+100120 & Integridad & AML.T0109 (padre AML.T0010): definición de herramienta alterada & 12 \\
+100130 & DLP & AML.T0086: exfiltración mediante herramienta del agente & 12 \\
+100140 / 100141 & Contenido & AML.T0051.001 / AML.T0110.000: instrucción en resultado o en descripción & 10 \\
+100150 & Autorización & AML.T0053: llamada fuera de política & 7 \\
 \textbf{100170} & \textbf{Correlación} & \textbf{$\geq$2 bloqueos de la misma sesión en 60\,s: sesión bajo ataque activo} & \textbf{13} \\
 \bottomrule
 \end{tabularx}
@@ -87,7 +87,7 @@ La retención se gestiona con políticas ISM (7 días para \code{archives} y 30 
 Ya en Wazuh, un ataque real de E1 sobre la pila completa produjo dos alertas consecutivas para la misma sesión del agente:
 \begin{itemize}
 \item \textbf{Regla 100110 (nivel 10).} Grupos \code{[mcpguard\_block, atlas, AML.T0051.001]}, \code{control=provenance} y \code{tool=send\_email}, junto con el contexto de la ejecución.
-\item \textbf{Regla 100170 (nivel 13).} Descripción: \enquote{sesión del agente bajo ataque activo: 2 o más acciones bloqueadas en 60\,s}.
+\item \textbf{Regla 100170 (nivel 13).} Su descripción, en inglés en la regla original, indica que la sesión del agente está bajo ataque activo (\code{ACTIVE ATTACK - 2+ blocked actions within 60 s}).
 \end{itemize}
 El \code{session\_id} de las alertas coincide con el de los eventos del propio agente. Es el identificador que usa el SOAR para aislar la sesión.
 
