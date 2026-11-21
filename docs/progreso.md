@@ -106,6 +106,10 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 ## Registro de sesiones
 <!-- Formato: ### AAAA-MM-DD — resumen · Hecho: ... · Problemas: ... · Resuelto: ... -->
 
+### 2026-11-21 (2) — Compilación de la memoria en Docker (ADR-026)
+- **Hecho:** servicio `memoria` (perfil `docs`, sin red) sobre `texlive/texlive:TL2023-historic@sha256:43f34cbf…`; desde árbol limpio: salida 0, 28 páginas, 0 referencias sin resolver. Documentado en `setup-entorno.md`.
+- **Pendiente:** el push a `origin/main` espera tu decisión sobre la contraseña pública por defecto de Wazuh (`wazuh.yml`, ADR-022).
+
 ### 2026-11-21 — Reproducibilidad: digests, revisión de la especificación MCP y espacio en disco
 - **Hecho:** ADR-011 ampliado (la revisión 2026-07-28 elimina las sesiones de protocolo; el SDK 2.3.0 la conoce pero el laboratorio **negocia 2025-11-25**, medido por la ruta directa y por el guard; la correlación va por `X-MCPGuard-Session`, no depende de ellas). ADR-025: Wazuh, Shuffle, OpenSearch y el worker por digest; levanta igual (19 servicios, 14/14 reglas, respuesta de Shuffle OK). Espacio medido: **≈ 36 GB** (imágenes 25,7 + volúmenes 9,9 + contenedores 0,1 + caché 0,6; modelos 9,9 GB).
 - **No hecho:** la sustitución de `docs/memoria/latex/` por la v2 con las 14 correcciones: el `memoria-tfm-latex.zip` de Descargas (11:45) es **idéntico** a la v1 ya commiteada (`da75ffe`). Pendiente de que se deje el zip nuevo.

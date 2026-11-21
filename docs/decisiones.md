@@ -335,3 +335,10 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Alternativas:** (i) dejar el tag y corregir la memoria (rechazado: el requisito del tutor es reproducibilidad); (ii) mantener `WAZUH_VERSION` junto al digest (rechazado: pueden contradecirse).
 - **Límites declarados:** las imágenes de las apps de Shuffle y las que Orborus descarga solas (`tenzir:main`, `shuffle-ai`, `yara`, ≈ 4,9 GB sin uso) no se fijan desde el compose; los scripts con `curlimages/curl` por tag.
 
+### ADR-026: Compilación reproducible de la memoria en un servicio de Compose aislado
+- **Fecha:** 21/11/2026 · **Estado:** implementado y verificado (`docker compose --profile docs run --rm memoria`: salida 0, 28 páginas, 0 referencias sin resolver).
+- **Contexto:** el host no tiene LaTeX (regla del proyecto: nada instalado salvo Docker). La primera compilación se hizo en un `debian:bookworm-slim` con `apt install` en cada ejecución: no reproducible (paquetes sin fijar, requiere red).
+- **Decisión:** servicio `memoria` en el perfil `docs` del compose raíz, con `network_mode: none` y solo `docs/memoria/latex` montado, sobre `texlive/texlive:TL2023-historic@sha256:43f34cbf…2b63` (Dockerfile en `docs/memoria/latex/`; sin `apt`). TL2023 coincide con la versión con la que se escribió y se comprobó la memoria (pdfTeX 1.40.25). Corre con el UID del usuario para no dejar ficheros de root.
+- **Alternativas:** (i) `apt` sobre Debian (rechazado: no reproducible); (ii) TeX Live del host (rechazado: nada instalado en el host); (iii) `texlive/texlive:latest` (rechazado: flotante, cambia la maquetación y el número de páginas).
+- **Consecuencias / límites:** la imagen pesa **8,4 GB** (distribución completa; no hay variante mínima fijada con todos los paquetes usados). El perfil `docs` no forma parte del laboratorio ni de las campañas. Se puede perder reproducibilidad bit a bit del PDF (metadatos y fechas).
+

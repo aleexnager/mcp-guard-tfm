@@ -10,3 +10,21 @@ include:
     project_directory: .
   - path: soar/compose.yaml          # F3/OE4 layer 4: Shuffle SOAR (profile soar)
     project_directory: .
+
+# Memoria (LaTeX) build, isolated from the lab (ADR-026): own profile, no network, only the LaTeX sources mounted.
+#   docker compose --profile docs run --rm memoria        (-> docs/memoria/latex/main.pdf; git-ignored)
+services:
+  memoria:
+    profiles: ["docs"]
+    build:
+      context: docs/memoria/latex
+    image: mcp-guard/memoria:0.1.0
+    network_mode: none
+    user: "${LOCAL_UID:-1000}:${LOCAL_GID:-1000}"
+    working_dir: /w
+    volumes:
+      - ./docs/memoria/latex:/w
+    environment:
+      HOME: /tmp
+    command: ["latexmk", "-pdf", "-interaction=nonstopmode", "main.tex"]
+

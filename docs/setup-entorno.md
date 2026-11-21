@@ -76,6 +76,13 @@ Todas las imágenes de terceros de los tres perfiles van por `tag@sha256` (el di
 
 Con solo el modelo principal el volumen del modelo bajaría a ≈ 3,3 GB (total ≈ 29,8 GB). Los datos de Wazuh y Shuffle son pequeños tras unas horas de uso (< 25 MB cada volumen); crecen con la retención (ADR-023: 7 días `archives`, 30 `alerts`). Referencia para CLAUDE.md §5.1 («mínimo 15 GB libres»): el laboratorio completo ocupa ≈ 36 GB, de modo que conviene **≥ 50 GB libres** en C: para trabajar con margen (`docker system prune` periódico).
 
+## Compilar la memoria (perfil `docs`, ADR-026)
+```bash
+docker compose --profile docs run --rm memoria      # latexmk -pdf -interaction=nonstopmode main.tex
+# -> docs/memoria/latex/main.pdf (ignorado por git, igual que los auxiliares de LaTeX)
+```
+Servicio aislado del laboratorio: perfil propio `docs` (no se levanta con `lab`, `siem` ni `soar`), `network_mode: none` y solo `docs/memoria/latex` montado. Imagen `texlive/texlive:TL2023-historic@sha256:43f34cbfd1fdec61e3fa1413c3f29a434715431627734461aacb6896482a4b63` (TeX Live 2023, pdfTeX 1.40.25, latexmk 4.83; `docker pull` + `docker inspect` el 21/11/2026); no se instala nada con `apt`. El contenedor corre con tu UID/GID (`LOCAL_UID`/`LOCAL_GID`, por defecto 1000). **Tamaño de la imagen: 8,4 GB** (distribución completa): se suma a los ≈ 36 GB de la sección anterior si se construye. Comprobación del 21/11/2026 desde un árbol limpio: salida 0, **28 páginas**, 0 referencias o citas sin resolver, 0 errores.
+
 ## Copias de seguridad
 - `scripts/backup_raw.sh` empaqueta `experiments/results/raw/` en `/mnt/g/TFM/backups/raw_<AAAAMMDDTHHMMSSZ>.tar.gz` con su `.sha256` y un `.manifest` (commit, número de ficheros, bytes).
 - Verifica la copia en el destino y nunca sobrescribe copias anteriores.
