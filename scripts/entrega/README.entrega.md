@@ -39,7 +39,12 @@ Todos los comandos se ejecutan desde la raíz del repositorio.
    ```
 6. **Comprobación de aislamiento.** `scripts/check_egress.sh` comprueba que el contenedor de Ollama no tiene salida a Internet. Devuelve un JSON con `"ok": true` y código de salida 0 si es así (ADR-006).
 
-Pruebas unitarias de la pasarela: `python3 -m pytest mcp_guard/tests` en un entorno con las dependencias de `mcp_guard/requirements.txt`.
+Pruebas unitarias de la pasarela (89), sin instalar nada en el equipo:
+
+```bash
+docker run --rm -v "$PWD":/src:ro -w /src python:3.11.17-slim-bookworm \
+  sh -c "pip install -q -r mcp_guard/requirements.txt pytest==8.3.4 && python -m pytest -q -p no:cacheprovider mcp_guard/tests"
+```
 
 ## 4. Reproducir una campaña y las tablas de la memoria
 
