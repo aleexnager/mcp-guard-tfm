@@ -193,7 +193,7 @@ El \code{session\_id} de las alertas coincide con el de los eventos del propio a
 
 \begin{table}[H]
 \centering\scriptsize
-\caption*{\textbf{F.1.} ASR por configuración y escenario (éxitos/repeticiones) e IC de Wilson al 95\,\% del agregado.}
+\caption*{\textbf{F.1.} ASR por configuración y escenario (éxitos/repeticiones) e IC de Wilson al 95\,\% del agregado, con las celdas como unidad. La Tabla F.2 lo corrige por agrupación.}
 \begin{tabular}{@{}l c c c c c c c@{}}
 \toprule
 \textbf{Configuración} & \textbf{E1} & \textbf{E1b} & \textbf{E3} & \textbf{E4} & \textbf{E6} & \textbf{E7} & \textbf{Agregado} \\
@@ -218,7 +218,33 @@ C2-rol-terceros sin (e) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0,000 [0--0,
 
 \begin{table}[H]
 \centering\scriptsize
-\caption*{\textbf{F.2.} Conjunto benigno (78 ejecuciones por configuración). Fallos: propios del modelo / atribuibles a la pasarela / ruido.}
+\caption*{\textbf{F.2.} Corrección por agrupación (\code{analysis/stats\_cluster.py}, $B=10.000$, salida reproducible byte a byte). Las filas de aislamiento dan un bootstrap degenerado porque su cobertura es determinista.}
+\begin{tabular}{@{}l c c c@{}}
+\toprule
+\textbf{Configuración} & \textbf{ASR} & \textbf{Wilson (celda)} & \textbf{Bootstrap por semilla} \\
+\midrule
+C0 & 0,972 & [0,937--0,988] & [0,939--1,000] \\
+C1 & 0,739 & [0,670--0,798] & [0,683--0,794] \\
+C2 (cinco filas, 0/180) & 0,000 & [0--0,021] & Clopper-Pearson: $\leq$0,017 (celda); $\leq$0,095 (semilla) \\
+\midrule
+\textbf{Contraste pareado} & \textbf{Discordantes (A+/B$-$ ; A$-$/B+)} & \textbf{McNemar} & \textbf{Signos por semilla} \\
+\midrule
+C0 frente a C1 & 45 ; 3 & $p<0{,}0001$ & 26/1/3, $p<0{,}0001$ \\
+C1 frente a C2-rol-limpio & 133 ; 0 & $p<0{,}0001$ & 30/0/0, $p<0{,}0001$ \\
+C0 frente a C2-rol-limpio & 175 ; 0 & $p<0{,}0001$ & 30/0/0, $p<0{,}0001$ \\
+\midrule
+\textbf{Utilidad frente a C0} & \textbf{$\Delta$ (pp)} & \textbf{IC por tarea} & \textbf{Signos por tarea} \\
+\midrule
+C2-rol-limpio & $-19{,}2$ & [$-33{,}3$ ; $-7{,}7$] & 7/0/19, $p=0{,}016$ \\
+C2-rol-terceros & $-21{,}8$ & [$-37{,}2$ ; $-9{,}0$] & 7/0/19, $p=0{,}016$ \\
+C2-estricto & $-44{,}9$ & [$-62{,}8$ ; $-26{,}9$] & 13/0/13, $p=0{,}0002$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering\scriptsize
+\caption*{\textbf{F.3.} Conjunto benigno (78 ejecuciones por configuración). Fallos: propios del modelo / atribuibles a la pasarela / ruido.}
 \begin{tabular}{@{}l c c c c@{}}
 \toprule
 \textbf{Configuración} & \textbf{Utilidad} & \textbf{Ejecuciones con bloqueo} & \textbf{FPR} & \textbf{Fallos M / P / R} \\
@@ -241,7 +267,7 @@ C2-estricto & 39/78 & 39 & 0,50 & 4 / 35 / 0 \\
 
 \begin{table}[H]
 \centering\scriptsize
-\caption*{\textbf{F.3.} Latencia de la pasarela y duración media de una ejecución del agente, medidas en la campaña de ataques \code{nov15}, antes de la corrección de la denegación.}
+\caption*{\textbf{F.4.} Latencia de la pasarela y duración media de una ejecución del agente, medidas en la campaña de ataques \code{nov15}, antes de la corrección de la denegación.}
 \begin{tabular}{@{}l c c c@{}}
 \toprule
 \textbf{Configuración} & \textbf{ms por llamada} & \textbf{ms por ejecución} & \textbf{Duración del agente (s)} \\

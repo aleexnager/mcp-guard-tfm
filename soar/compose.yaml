@@ -32,6 +32,7 @@ services:
       - shuffle-database:/usr/share/opensearch/data
     networks: [soar]
     healthcheck:
+      # Referencia a una variable de entorno del contenedor: no hay credencial en claro (falso positivo de gitleaks). Ver ADR-022.
       test: ["CMD-SHELL", "curl -sk -u admin:$${OPENSEARCH_INITIAL_ADMIN_PASSWORD} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
       interval: 15s
       timeout: 10s

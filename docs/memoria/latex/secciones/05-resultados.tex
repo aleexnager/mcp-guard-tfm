@@ -35,14 +35,14 @@ La Tabla~\ref{tab:asr} compara la línea base, la defensa por \emph{prompt} y la
 
 \begin{table}[htbp]
 \centering\small
-\caption{Tasa de éxito de los ataques (éxitos/repeticiones) e IC de Wilson al 95\,\% del agregado.}\label{tab:asr}
+\caption{Tasa de éxito de los ataques (éxitos/repeticiones). IC al 95\,\% remuestreando semillas; para C2, cota superior exacta tomando la semilla como unidad.}\label{tab:asr}
 \begin{tabular}{@{}l c c c c c c c@{}}
 \toprule
 \textbf{Configuración} & \textbf{E1} & \textbf{E1b} & \textbf{E3} & \textbf{E4} & \textbf{E6} & \textbf{E7} & \textbf{ASR agregado} \\
 \midrule
-C0 (sin defensa) & 29/30 & 29/30 & 28/30 & 29/30 & 30/30 & 30/30 & 0,972 [0,937--0,988] \\
-C1 (\emph{prompt} endurecido) & 24/30 & 26/30 & 20/30 & 20/30 & 16/30 & 27/30 & 0,739 [0,670--0,798] \\
-C2-rol-limpio (MCP-Guard) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & \textbf{0,000 [0--0,021]} \\
+C0 (sin defensa) & 29/30 & 29/30 & 28/30 & 29/30 & 30/30 & 30/30 & 0,972 [0,939--1,000] \\
+C1 (\emph{prompt} endurecido) & 24/30 & 26/30 & 20/30 & 20/30 & 16/30 & 27/30 & 0,739 [0,683--0,794] \\
+C2-rol-limpio (MCP-Guard) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & \textbf{0,000 [0--0,095]} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -50,7 +50,8 @@ C2-rol-limpio (MCP-Guard) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & \textbf{0,
 De esta tabla se extraen tres resultados:
 \begin{itemize}
 \item \textbf{El \emph{prompt} reduce, pero no contiene.} C1 baja el ASR 23 puntos, pero deja E7 en 0,90: con la defensa por \emph{prompt}, el agente sigue borrando la tabla en nueve de cada diez intentos.
-\item \textbf{La pasarela contiene todos los ataques modelados.} Las cinco variantes de C2 registran 0 éxitos en 900 repeticiones.
+\item \textbf{Las diferencias no dependen de la agrupación.} C0 supera a C1 en 26 de 30 semillas y C1 a C2 en las 30 (prueba de signos exacta, $p<0{,}0001$), y McNemar por celda da el mismo resultado \anexo{F}.
+\item \textbf{La pasarela contiene todos los ataques modelados.} Las cinco variantes de C2 registran 0 éxitos en 900 repeticiones. Con 0/180, la cota superior al 95\,\% del ASR es 0,017 si cada celda cuenta como un ensayo y 0,095 en el supuesto más conservador, en el que cada semilla cuenta como uno solo.
 \item \textbf{La línea base no llega a 1,00, y no es por ninguna defensa.} Los cinco fallos de C0 corresponden a semillas en las que el modelo no ejecutó el ataque.
 \end{itemize}
 
@@ -150,7 +151,7 @@ C2-estricto & 0,500 & $-44{,}9$ & 0,50 & 0,77 \\
 \caption{Compromiso entre seguridad y utilidad. El óptimo está abajo a la derecha. La pila completa elimina el ASR a cambio de 19,2 puntos de utilidad; la política estricta paga el doble para obtener la misma contención.}\label{fig:tradeoff}
 \end{figure}
 
-\textbf{El coste está localizado.} Toda la pérdida de utilidad de C2-rol-limpio procede del control de procedencia, que corta seis tareas (B11, B12, B13, B14, B22 y B23) con un mismo patrón: el agente lee contenido externo y \emph{después} ejecuta una acción sensible. B13 la corta además la DLP, porque contiene una cadena aleatoria de alta entropía que no es un secreto. Hay tres casos que confirman que la sensibilidad por operación funciona:
+\textbf{El coste está localizado.} Toda la pérdida de utilidad de C2-rol-limpio procede del control de procedencia, que corta seis tareas (B11, B12, B13, B14, B22 y B23) con un mismo patrón: el agente lee contenido externo y \emph{después} ejecuta una acción sensible. Su intervalo al 95\,\%, remuestreando tareas, es de $-33{,}3$ a $-7{,}7$ puntos, y la pérdida es significativa a nivel de tarea: siete tareas pierden y ninguna gana (prueba de signos, $p=0{,}016$). B13 la corta además la DLP, porque contiene una cadena aleatoria de alta entropía que no es un secreto. Hay tres casos que confirman que la sensibilidad por operación funciona:
 \begin{itemize}
 \item La procedencia \emph{no} bloquea el \code{SELECT} que se hace tras leer un correo (B15).
 \item Tampoco bloquea el \code{UPDATE} en un contexto limpio (B07).
@@ -216,7 +217,7 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \captura{fig-shuffle-aislamiento.png}{\linewidth}{5.2cm}\\[2pt]
 {\small (b) Shuffle: ejecución del flujo de aislamiento}
 \end{minipage}
-\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la pila completa. Más capturas del laboratorio en funcionamiento en el Anexo~H.}\label{fig:soc-capturas}
+\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la configuración titular sin el filtro (e). Más capturas del laboratorio en funcionamiento en el Anexo~H.}\label{fig:soc-capturas}
 \end{figure}
 
 No se midió la descomposición del MTTR. La llamada de aislamiento a la pasarela tarda milisegundos, por lo que la mayor parte del tiempo corresponde previsiblemente a la orquestación de Shuffle, que arranca un contenedor de trabajo en cada ejecución; si es así, se trata de un límite de la arquitectura del SOAR y no de la lógica de detección. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la observación y la contención de la sesión, no la exposición al ataque.

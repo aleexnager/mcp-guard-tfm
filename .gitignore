@@ -19,3 +19,7 @@ siem/wazuh/certs/
 
 # Shuffle runtime data (hotloaded apps, files)
 runtime/shuffle/
+
+# Material externo (zips y marcas de Windows): fuera del repositorio
+*.zip
+*:Zone.Identifier

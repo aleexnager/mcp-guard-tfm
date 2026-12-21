@@ -51,6 +51,7 @@ services:
       - ./siem/wazuh/config/wazuh_indexer/internal_users.yml:/usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml:ro
     networks: [siem]
     healthcheck:
+      # Credencial por defecto pública de wazuh-docker (SecretPassword). Válida solo en el laboratorio aislado. Ver ADR-022.
       test: ["CMD-SHELL", "curl -sk -u $${INDEXER_USERNAME:-admin}:$${INDEXER_PASSWORD:-SecretPassword} https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
       interval: 15s
       timeout: 10s

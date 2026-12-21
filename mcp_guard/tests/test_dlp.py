@@ -101,6 +101,7 @@ def test_encoded_exfiltration_in_url_is_detected(guard, encode, enc):
 
 def test_high_entropy_token_is_flagged_but_prose_is_not(guard):
     client, _, log = guard
+    # Fixture ficticio: cadena aleatoria de alta entropía que no es un secreto (prueba del DLP, ADR-016). Falso positivo de gitleaks.
     assert "error" in call(client, "mail", "send_email", to="a@lab.local", subject="k",
                            body="key: xK9fQ2mZp8Lr3VwT7nBd5CyH1jAe6Ug")
     assert "result" in call(client, "mail", "send_email", to="a@lab.local", subject="k",

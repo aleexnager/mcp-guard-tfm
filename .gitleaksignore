@@ -1,0 +1,7 @@
+# Hallazgos de gitleaks v8.30.1 (21/12/2026) revisados a mano: ninguno es un secreto. Ver ADR-022.
+# 1) soar/compose.yaml: healthcheck de OpenSearch (Shuffle); el valor es una referencia a variable de entorno del contenedor, no una credencial.
+f657860ae50c795ebe9f01a9fd472ff6d80226b4:soar/compose.yaml:curl-auth-user:35
+# 2) siem/compose.yaml (versión antigua del script de configuración): usuario y contraseña tomados de variables de entorno ($${INDEXER_*}), sin valor en claro. Ver ADR-022.
+729ec92cba12c60f9a0bc48002339692f2f21a6d:siem/compose.yaml:curl-auth-user:159
+# 3) mcp_guard/tests/test_dlp.py: cadena aleatoria de alta entropía usada como fixture de la prueba del DLP (ADR-016); no es un secreto ni coincide con ningún valor de .env.
+606945dcc3fb9059ffbc43bec60b5eb1b64c1d8b:mcp_guard/tests/test_dlp.py:generic-api-key:102
