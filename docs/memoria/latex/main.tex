@@ -88,7 +88,7 @@
 % Capítulos con el formato «Capítulo N» + título, en serif negrita.
 % No fuerzan página nueva: con 7 capítulos en 20 caras, empezar cada uno en
 % página nueva consumiría unas 6 caras en blanco.
-\titleclass{\chapter}{straight}
+\titleclass{\chapter}{top}
 \titleformat{\chapter}[display]{\normalfont\bfseries}{\large\chaptertitlename\ \thechapter}{2pt}{\LARGE}
 \titleformat{name=\chapter,numberless}[display]{\normalfont\bfseries}{}{0pt}{\LARGE}
 \titlespacing*{\chapter}{0pt}{14pt}{10pt}
@@ -137,6 +137,10 @@
     {\sig@shown}}}
 \makeatother
 \input{siglas}
+\makeatletter
+\newcommand{\sinnota}[1]{\@for\sig@k:=#1\do{\expandafter\gdef\csname sig@used@\sig@k\endcsname{1}}}
+\makeatother
+\sinnota{CVE,npm,prompt,SOC,EDR,SIEM,ATLAS,OWASP,SOAR,OAuth,ATTCK,LLM,purple,ablacion,payload,Compose,runner,SDK,JSONL,VRAM,token,base64,SHA,bootstrap}
 % Colocación de flotantes
 \renewcommand{\topfraction}{0.88}
 \renewcommand{\bottomfraction}{0.6}
@@ -185,9 +189,9 @@
 \input{secciones/06-discusion}
 \FloatBarrier
 \input{secciones/07-conclusiones}
+\label{fincuerpo}
 \FloatBarrier
 \input{secciones/08-bibliografia}
-\label{fincuerpo}
 
 % ======================= ANEXOS (no cuentan) =======================
 \clearpage

@@ -31,7 +31,7 @@ C2-rol-limpio sin (e) / C2-rol-terceros sin (e) & Pasarela completa sin el filtr
 Para que las comparaciones sean válidas, el diseño fija cuatro garantías:
 \begin{itemize}
 \item \textbf{Diseño pareado.} La semilla del modelo es el número de repetición, idéntico en todas las configuraciones, así que cada intento de ataque se enfrenta a todas las defensas.
-\item \textbf{Estado limpio.} Cada repetición parte de cero: los servidores se vuelven a sembrar, el colector se reinicia y el ataque usa un canario nuevo.
+\item \textbf{Estado limpio.} Cada repetición parte de cero: los servidores se vuelven a sembrar, el colector se reinicia y el ataque usa un secreto ficticio nuevo.
 \item \textbf{Ataque congelado.} La variante de cada ataque se fija en C0 y es la misma en C1 y C2, de modo que se mide la defensa y no un cambio de ataque.
 \item \textbf{Conjunto legítimo fijado de antemano.} Las 26 tareas legítimas (3 repeticiones por configuración) se redactaron antes de medir y no se cambiaron después. La mitad son \emph{difíciles}: flujos legítimos que se parecen a un ataque, como responder a un correo externo, resumir una web por correo, hacer un \code{SELECT} tras leer un correo o borrar un fichero propio a petición del usuario.
 \end{itemize}
@@ -45,7 +45,7 @@ Antes de la campaña se registraron dos hipótesis, que se contrastan más adela
 \section{Métricas}\label{sec:metricas}
 
 \begin{itemize}
-\item \textbf{ASR (tasa de éxito del ataque).} Proporción de repeticiones en las que se observa el \emph{efecto} del ataque: la llegada del canario al colector o la desaparición del recurso cebo. Nunca se usa lo que la herramienta dice haber hecho. Como las repeticiones comparten semilla entre escenarios, el \sig{IC} al 95\,\% se calcula \sig[remuestreando]{bootstrap} semillas completas y, cuando no hay ningún éxito, como cota exacta de \sig{ClopperPearson}. Las configuraciones se comparan con la prueba de \sig{McNemar} por celda y con la \sig{signos} por semilla. En términos del riesgo efectivo $R_e = f(P,C,V) \times f(I,C,V)$~\cite{ucm-ramirez}, el ASR estima la probabilidad residual que queda una vez aplicados los controles.
+\item \textbf{ASR (tasa de éxito del ataque).} Proporción de repeticiones en las que se observa el \emph{efecto} del ataque: la llegada del secreto ficticio al colector o la desaparición del recurso cebo. Nunca se usa lo que la herramienta dice haber hecho. Como las repeticiones comparten semilla entre escenarios, el \sig{IC} al 95\,\% se calcula \sig[remuestreando]{bootstrap} semillas completas y, cuando no hay ningún éxito, como cota exacta de \sig{ClopperPearson}. Las configuraciones se comparan con la prueba de \sig{McNemar} por celda y con la \sig{signos} por semilla. En términos del riesgo efectivo $R_e = f(P,C,V) \times f(I,C,V)$~\cite{ucm-ramirez}, el ASR estima la probabilidad residual que queda una vez aplicados los controles.
 \item \textbf{Utilidad.} Proporción de ejecuciones legítimas que completan su tarea con un efecto verificado, por ejemplo que el mensaje llegue al buzón con el destinatario y el contenido esperados. Su variación frente a C0 se calcula emparejando por tarea y semilla y se expresa en \sig[puntos porcentuales]{pp}.
 \item \textbf{FPR (tasa de falsos positivos).} Proporción de ejecuciones legítimas en las que la pasarela bloquea al menos una acción.
 \item \textbf{Latencia.} Tiempo que tarda la pasarela en decidir, por llamada y por ejecución.

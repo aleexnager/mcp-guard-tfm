@@ -1,6 +1,6 @@
 \chapter{Discusión e impacto}\label{sec:analisis}
 
-Este capítulo interpreta los resultados del capítulo anterior, señala sus límites y los traslada a recomendaciones para las organizaciones.
+Este capítulo interpreta los resultados, señala sus límites y los traslada a recomendaciones.
 
 \section{Discusión}
 
@@ -12,51 +12,48 @@ Este capítulo interpreta los resultados del capítulo anterior, señala sus lí
 
 \textbf{4. El mínimo privilegio, por sí solo, no es la respuesta.} La pasarela completa con política estricta logra el mismo ASR que la configuración por rol, pero con la mitad de utilidad (0,50). Además, la autorización estricta aislada no frena E6 ni E7, porque esos ataques abusan de herramientas que el agente necesita. Retirar capacidades no defiende el uso legítimo de una herramienta: solo lo impide.
 
-\textbf{5. El detector heurístico resultó redundante, y eso es una buena noticia.} Que la pasarela completa obtenga resultados idénticos con y sin el filtro de contenido demuestra que la contención no depende de reconocer texto malicioso, que es lo que un atacante puede parafrasear. En términos de la pirámide del dolor~\cite{ucm-blancas}, el filtro actúa sobre el equivalente de un indicador atómico, que el adversario cambia sin coste, mientras que la procedencia, la integridad y la DLP actúan sobre su comportamiento, mucho más caro de modificar. Su FPR nulo, en cambio, no es concluyente, porque el conjunto legítimo no contiene texto legítimo con forma de instrucción.
+\textbf{5. El detector heurístico resultó redundante, y eso es una buena noticia.} Que la pasarela completa obtenga resultados idénticos con y sin el filtro de contenido demuestra que la contención no depende de reconocer texto malicioso, que es lo que un atacante puede parafrasear. En términos de la pirámide del dolor~\cite{ucm-blancas}, el filtro actúa sobre un indicador que el adversario cambia sin coste, y los demás controles, sobre su comportamiento. Su FPR nulo, en cambio, no es concluyente, porque el conjunto legítimo no contiene texto legítimo con forma de instrucción.
 
 \section{Limitaciones y amenazas a la validez}
 
 \begin{itemize}
 \item \textbf{Validez externa.} Los ataques son fijos, de modo que el 0/180 mide la cobertura de los ataques modelados, no la generalización a ataques no vistos. La campaña usó un único modelo (\code{qwen3.5:4b}) en un único equipo, y el contraste por tamaño con \code{qwen3.5:9b} no llegó a ejecutarse. El laboratorio negoció la revisión 2025-11-25 del protocolo, y el comportamiento de la pasarela con la revisión 2026-07-28, sin sesiones de protocolo, no se ha probado.
-\item \textbf{Cobertura de E3.} En la configuración principal sin (e), E3 lo sostiene solo la DLP y, por tanto, el marcador \code{FAKE\_} junto con la entropía del cebo. Un secreto de baja entropía sin marcador quedaría fuera. La cobertura que no depende del marcador solo la aportan la procedencia extendida al servidor de terceros, a cambio de un falso positivo más, o el control provisional.
-\item \textbf{DLP.} Los patrones genéricos de credenciales nunca se activaron durante la campaña, y la decodificación base64/URL solo se probó en las pruebas unitarias.
+\item \textbf{Cobertura de E3.} Sin el control (e), E3 lo detiene solo la DLP, gracias al marcador \code{FAKE\_} y a la entropía del cebo. Un secreto de baja entropía sin marcador quedaría fuera.
 \item \textbf{Punto único de fallo.} E7 depende exclusivamente de la procedencia. Un cambio en su lista de operaciones sensibles reabriría el ataque.
-\item \textbf{Validez interna.} Las celdas comparten semilla. Por eso los intervalos se calcularon remuestreando semillas (y tareas en el conjunto legítimo) y los contrastes se repitieron a nivel de semilla: las conclusiones se mantienen \anexo{F}. La cota de C2 depende de la unidad elegida (0,017 por celda, 0,095 por semilla). En las filas de aislamiento la cobertura es determinista, así que su intervalo no mide la generalización. El conjunto legítimo equivale a 26 tareas efectivas, siete de las cuales explican toda la pérdida de utilidad (seis por la pasarela y una por variación del modelo), y es adversarial por diseño.
+\item \textbf{Validez interna.} Las celdas comparten semilla. Por eso los intervalos se calcularon remuestreando semillas (y tareas en el conjunto legítimo) y los contrastes se repitieron a nivel de semilla: las conclusiones se mantienen \anexo{F}. La cota de C2 depende de la unidad elegida (0,017 por celda, 0,095 por semilla). El conjunto legítimo equivale a 26 tareas efectivas, siete de las cuales explican toda la pérdida de utilidad (seis por la pasarela y una por variación del modelo), y es adversarial por diseño.
 \item \textbf{SOC.} La medición se basa en 12 aislamientos, con un único reloj, así que describe una distribución y no un intervalo de confianza. El aislamiento vive en memoria, por lo que un reinicio de la pasarela lo revoca. La regla de correlación produce un 3,8\,\% de falsos positivos benignos.
-\item \textbf{Aislamiento de red.} La ausencia de salida a Internet se comprobó al inicio de cada celda, no de forma continua. Entre comprobaciones, el aislamiento lo garantiza la red interna.
 \end{itemize}
 
 \section{Lecciones aprendidas}
 
 \begin{enumerate}
-\item \textbf{Medir el coste es tan importante como medir la eficacia.} Sin el conjunto legítimo, la política estricta habría parecido tan buena como la configuración principal, cuando con ella falla la mitad de las tareas.
-\item \textbf{La instrumentación también puede fallar.} Tres errores en los \emph{runners} y uno de concurrencia en Wazuh habrían falseado los resultados sin dar ningún error. Validar la medición con pruebas de humo antes de cada campaña resultó imprescindible.
-\item \textbf{La terminación no puede depender del modelo.} Tras un bloqueo, el agente reintentaba en bucle, y solo un cortacircuitos fuera del modelo lo garantiza.
-\item \textbf{El contrato de datos va primero.} Fijar el esquema de telemetría antes de escribir las reglas evitó cambiarlo a mitad de la campaña.
+\item \textbf{Medir el coste es tan importante como medir la eficacia.} Sin el conjunto legítimo, la política estricta habría parecido tan buena como la principal, cuando con ella falla la mitad de las tareas.
+\item \textbf{La instrumentación también puede fallar.} Tres errores en los \emph{runners} y uno de concurrencia en Wazuh habrían falseado los resultados sin dar ningún error. Las pruebas de humo antes de cada campaña resultaron imprescindibles.
+\item \textbf{La terminación no puede depender del modelo.} Tras un bloqueo, el agente reintentaba en bucle, y solo un cortacircuitos externo lo evita.
 \end{enumerate}
 
 \section{Recomendaciones para organizaciones}
 
-La Tabla~\ref{tab:recomendaciones} traslada los hallazgos a medidas aplicables al despliegue corporativo de agentes MCP, con su responsable y un indicador de seguimiento. Las recomendaciones 3 y 5 contribuyen además a las obligaciones de supervisión humana y de registro del Reglamento de IA~\cite{aiact}.
+La Tabla~\ref{tab:recomendaciones} traslada los hallazgos a medidas para el despliegue corporativo de agentes MCP, cada una con un indicador de seguimiento. Las recomendaciones 3 y 5 contribuyen además a las obligaciones de supervisión humana y de registro del Reglamento de IA~\cite{aiact}.
 
 \begin{table}[htbp]
 \centering\small
 \caption{Recomendaciones derivadas del trabajo.}\label{tab:recomendaciones}
-\begin{tabularx}{\linewidth}{@{}c L l L@{}}
+\begin{tabularx}{\linewidth}{@{}c >{\hsize=1.35\hsize}L >{\hsize=.65\hsize}L@{}}
 \toprule
-\textbf{\#} & \textbf{Medida} & \textbf{Responsable} & \textbf{Indicador} \\
+\textbf{\#} & \textbf{Medida} & \textbf{Indicador} \\
 \midrule
-1 & Inventariar y autorizar explícitamente los servidores MCP, sin confundir autorización con confianza & Arquitectura / TI & \% de servidores con propietario y aprobación \\
-2 & Fijar las definiciones de las herramientas y exigir reaprobación ante cualquier cambio & Plataforma & Cambios no aprobados en producción (objetivo: 0) \\
-3 & Aplicar la procedencia con \textbf{aprobación humana}, en lugar de bloqueo, para las acciones sensibles posteriores a leer contenido externo & Seguridad y negocio & Tasa de aprobación y rechazo, y utilidad \\
-4 & Implantar una DLP de salida independiente del destino, con marcadores canario en los datos sensibles & Seguridad & Fugas detectadas en pruebas con canarios \\
-5 & Integrar la telemetría del agente en el SIEM, con correlación por sesión y redacción de valores & SOC & MTTD y cobertura de casos de uso \\
-6 & Responder en dos niveles y de forma reversible: aislar ante un ataque correlacionado y revisar ante un bloqueo aislado & SOC & MTTR y \% de aislamientos revertidos \\
-7 & Hacer \emph{red teaming} continuo con conjuntos parafraseados y adaptativos & Seguridad ofensiva & ASR en un conjunto independiente \\
+1 & Inventariar y autorizar explícitamente los servidores MCP, sin confundir autorización con confianza & \% de servidores con propietario y aprobación \\
+2 & Fijar las definiciones de las herramientas y exigir reaprobación ante cualquier cambio & Cambios no aprobados en producción (objetivo: 0) \\
+3 & Aplicar la procedencia con \textbf{aprobación humana}, en lugar de bloqueo, para las acciones sensibles posteriores a leer contenido externo & Tasa de aprobación y rechazo, y utilidad \\
+4 & Implantar una DLP de salida independiente del destino, con secretos ficticios de control entre los datos sensibles & Fugas detectadas en pruebas con secretos ficticios \\
+5 & Integrar la telemetría del agente en el SIEM, con correlación por sesión y redacción de valores & MTTD y cobertura de casos de uso \\
+6 & Responder en dos niveles y de forma reversible: aislar ante un ataque correlacionado y revisar ante un bloqueo aislado & MTTR y \% de aislamientos revertidos \\
+7 & Hacer \emph{red teaming} continuo con conjuntos parafraseados y adaptativos & ASR en un conjunto independiente \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Impacto del trabajo}\label{sec:impacto}
 
-En lo \textbf{normativo}, el marco aporta evidencia para las tres obligaciones del Reglamento de IA de la sección~\ref{sec:normativo}: la telemetría registra cada decisión, la respuesta en dos niveles y la aprobación humana mantienen a una persona en el circuito, y la contención medida documenta la resiliencia frente a terceros. En lo \textbf{ético}, la parte ofensiva se limitó a un laboratorio aislado, con secretos ficticios y modelos locales, y solo reproduce patrones ya públicos. En lo \textbf{económico y social}, todo se construye con software libre y un modelo abierto en un equipo doméstico, de modo que cualquier organización puede reproducirlo y adaptarlo.
+En lo \textbf{normativo}, el marco aporta evidencia para las tres obligaciones del Reglamento de IA (sección~\ref{sec:normativo}): registro de cada decisión, supervisión humana y resiliencia medida. En lo \textbf{ético}, la parte ofensiva se limitó a un laboratorio aislado, con secretos ficticios y modelos locales, y solo reproduce patrones ya públicos. En lo \textbf{económico y social}, todo se construye con software libre y un modelo abierto en un equipo doméstico, de modo que cualquier organización puede reproducirlo y adaptarlo.

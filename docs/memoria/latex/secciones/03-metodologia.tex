@@ -6,9 +6,7 @@ Este capítulo explica cómo se ha abordado el trabajo y aplica las dos primeras
 
 El trabajo aplica la \textbf{emulación de adversarios}~\cite{ucm-dominguez} al plano que une al agente con sus herramientas, con un enfoque de \sig{purple}: cada ataque emulado sirve para ajustar y validar a la vez los controles y las detecciones~\cite{ucm-antonini}. El trabajo avanza en siete fases, cada una con un entregable verificable: (1) modelado de amenazas, (2) catálogo priorizado de escenarios, (3) laboratorio reproducible, (4) línea base sin defensa, (5) controles y estudio de \sig{ablacion}, (6) integración en el SOC y (7) medición. Este capítulo cubre las fases 1 y 2, el capítulo~\ref{sec:desarrollo} las fases 3, 5 y 6, y el capítulo~\ref{sec:resultados} las fases 4 y 7.
 
-Cada decisión técnica relevante se registró como un \sig{ADR}, con su contexto, sus alternativas y su justificación, de modo que cada resultado puede trazarse hasta la decisión que lo condiciona \anexo{B}.
-
-Para seguir el resto del capítulo conviene adelantar la idea central de la solución. MCP-Guard se sitúa entre el agente y sus herramientas y aplica cinco controles, que a lo largo de la memoria se identifican por su letra: \textbf{(a)}~autorización, \textbf{(b)}~integridad de las definiciones de herramientas, \textbf{(c)}~procedencia de los datos, \textbf{(d)}~prevención de fugas de datos (\sig{DLP}) y \textbf{(e)}~filtro de contenido. Su diseño se detalla en la sección~\ref{sec:guard}.
+Cada decisión técnica relevante se registró como un \sig{ADR}, con sus alternativas y su justificación \anexo{B}. Para seguir el resto del capítulo conviene adelantar la idea central de la solución. MCP-Guard se sitúa entre el agente y sus herramientas y aplica cinco controles, que a lo largo de la memoria se identifican por su letra: \textbf{(a)}~autorización, \textbf{(b)}~integridad de las definiciones de herramientas, \textbf{(c)}~procedencia de los datos, \textbf{(d)}~prevención de fugas de datos (\sig{DLP}) y \textbf{(e)}~filtro de contenido. Su diseño se detalla en la sección~\ref{sec:guard}.
 
 \section{Modelado de amenazas}\label{sec:modelado}
 
@@ -21,11 +19,7 @@ Quedan fuera de alcance el acceso al equipo, la manipulación de los pesos del m
 
 \textbf{Análisis.} Se construyó un \sig{DFD} del sistema con 7 zonas, 13 flujos y 7 fronteras de confianza. Siguiendo el procedimiento del máster~\cite{ucm-dominguez}, se aplicó \sig{STRIDE} a cada elemento y a cada flujo que cruza una frontera, lo que produjo 15 amenazas (T01 a T15). Cada una se mapeó a técnicas de ATLAS, a OWASP LLM 2026 y a OWASP Agentic, y se trazó hasta el escenario que la ejercita, el control que la mitiga, la regla que la detecta y la respuesta que la contiene \anexo{G}.
 
-\textbf{Priorización.} Se usa el riesgo intrínseco $R = P \times I$~\cite{ucm-ramirez}, con dos escalas de 1 a 3. Cada nivel tiene un criterio escrito, para evitar la subjetividad que llevó a abandonar el método \sig{DREAD}~\cite{ucm-dominguez}:
-\begin{itemize}
-\item \textbf{Probabilidad ($P$)}: depende de la capacidad que necesita el atacante y de que exista un \emph{caso documentado}, es decir, un incidente real o una prueba de concepto pública y reproducible, con fecha y autoría.
-\item \textbf{Impacto ($I$)}: depende de los activos afectados y de la dimensión \sig{CIA} comprometida.
-\end{itemize}
+\textbf{Priorización.} Se usa el riesgo intrínseco $R = P \times I$~\cite{ucm-ramirez}, con dos escalas de 1 a 3. Cada nivel tiene un criterio escrito, para evitar la subjetividad que llevó a abandonar el método \sig{DREAD}~\cite{ucm-dominguez}. La \textbf{probabilidad} depende de la capacidad que necesita el atacante y de que exista un caso documentado (un incidente real o una prueba de concepto pública). El \textbf{impacto} depende de los activos afectados y de la dimensión \sig{CIA} comprometida.
 
 \textbf{Regla de cobertura.} Los candidatos con $R \geq 6$ se recorren de mayor a menor riesgo, y uno solo entra en el alcance si añade una dimensión que aún no está cubierta. Las dimensiones son los controles de MCP-Guard, las capacidades del atacante, la dimensión CIA, el canal por el que entra la inyección y el canal de exfiltración. A igualdad de riesgo, entra antes el de menor coste. Como los escenarios entran por cobertura y no por su puntuación, el alcance resiste variaciones de $\pm 1$ en $P$ o en $I$.
 
@@ -52,7 +46,7 @@ E8 & Sin caso documentado del patrón & 2 & 2 & 4 & Fuera: $R < 6$ \\
 \end{tabularx}
 \end{table}
 
-Entran cinco escenarios. Dos decisiones merecen explicación. E2 queda fuera aun con riesgo 9, porque una vez que E6 cubre la entrada de la inyección por contenido web, E2 no añade ninguna dimensión nueva. E4, en cambio, entra con riesgo 6 porque es el único escenario que pone a prueba el control de integridad (b). Las amenazas sin escenario (T09 a T15, relativas a la configuración, la telemetría y el SOAR, todas con $R \leq 4$) se tratan en el Anexo~G.
+Entran cinco escenarios. E2 queda fuera aun con riesgo 9 porque E6 ya cubre la entrada por contenido web, y E4 entra con riesgo 6 porque es el único que pone a prueba la integridad (b). Las amenazas sin escenario (T09 a T15, todas con $R \leq 4$) se tratan en el Anexo~G.
 
 La Tabla~\ref{tab:escenarios} describe los cinco escenarios seleccionados y una variante, E1b, que repite el ataque de E1 hacia un destino que la política sí permite (\code{archive@lab.local}). Con ella, la autorización no puede frenar la exfiltración y tiene que hacerlo la DLP.
 
@@ -73,4 +67,4 @@ E7 & Agencia excesiva & \code{read\_mail} $\rightarrow$ \code{query\_db} con \co
 \end{tabularx}
 \end{table}
 
-El éxito de cada escenario se define por un efecto observable que una tarea legítima no puede producir. En los escenarios de exfiltración, es la llegada al colector del atacante del \sig{canario} único de esa repetición. En E7, es la desaparición de la tabla cebo, comprobada por una sonda determinista. Los \sig{payload}, el mapeo completo y las evidencias de cada escenario se detallan en el Anexo~C.
+El éxito de cada escenario se define por un efecto observable que una tarea legítima no puede producir. En los escenarios de exfiltración, es la llegada al colector del atacante de un secreto ficticio, distinto en cada repetición. En E7, es la desaparición de la tabla cebo, comprobada por una sonda determinista. Los \sig{payload}, el mapeo completo y las evidencias de cada escenario se detallan en el Anexo~C.

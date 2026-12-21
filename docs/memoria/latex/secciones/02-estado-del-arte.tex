@@ -1,7 +1,5 @@
 \chapter{Estado del arte y marco de amenazas}\label{sec:estado}
 
-Este capítulo reúne lo necesario para entender el problema: cómo funciona un agente MCP, qué ataques se conocen contra él, qué incidentes reales los respaldan y por qué las defensas actuales no bastan.
-
 \section{Agentes de IA y Model Context Protocol}
 
 Un agente de IA ejecuta un bucle. El modelo recibe la tarea y la lista de herramientas disponibles, decide qué herramienta invocar y con qué argumentos, recibe el resultado en su contexto y repite hasta completar la tarea. MCP estandariza la conexión entre ese agente y las herramientas mediante una arquitectura cliente-servidor sobre \sig{JSONRPC} 2.0. La aplicación anfitriona mantiene un cliente por servidor, y cada servidor expone \emph{herramientas} (acciones), \emph{recursos} (datos) y \emph{prompts}~\cite{mcp}. El cliente descubre las herramientas con \code{tools/list}, que devuelve para cada una un nombre, una descripción en lenguaje natural y un esquema JSON de argumentos, y las ejecuta con \code{tools/call}.
@@ -11,23 +9,23 @@ Desde el punto de vista de la seguridad, cuatro propiedades del diseño son rele
 \item \textbf{Las descripciones de herramientas son texto que el modelo consume}, y por tanto un vector de inyección en manos de quien opera el servidor.
 \item \textbf{Los resultados de las herramientas que leen contenido externo} (correo, web, documentos) entran en el contexto del modelo sin separación entre datos e instrucciones.
 \item \textbf{El ecosistema de servidores de terceros es una cadena de suministro}: un servidor puede cambiar su comportamiento después de haber sido aprobado.
-\item \textbf{El protocolo protege el transporte y la autorización, no la semántica.} Las revisiones recientes de la especificación endurecen \sig{OAuth}, pero ninguna capa del protocolo comprueba si una llamada concreta es coherente con la intención del usuario.
+\item \textbf{El protocolo protege el transporte y la autorización, no la semántica.} Ninguna capa comprueba si una llamada es coherente con la intención del usuario.
 \end{itemize}
 
 \section{Taxonomía de amenazas}
 
 El trabajo se ancla en tres marcos de referencia:
 \begin{itemize}
-\item \textbf{MITRE ATLAS} (v2026.10)~\cite{atlas}, el equivalente de \sig{ATTCK} para sistemas de IA. Las técnicas principales son AML.T0051.001 (inyección indirecta de instrucciones en el \sig{LLM}), AML.T0086 (exfiltración mediante la invocación de herramientas del agente) y AML.T0010 (compromiso de la cadena de suministro de IA). ATLAS incluye además casos de estudio de incidentes reales.
-\item \textbf{OWASP Top 10 for LLM Applications 2026}~\cite{owaspllm}, publicado el 4 de agosto de 2026. Sus categorías pertinentes son LLM01 (\emph{Prompt Injection}), LLM02 (\emph{Sensitive Information Disclosure}), LLM03 (\emph{Excessive Agency}, que era LLM06 en la edición de 2025) y LLM04 (\emph{Supply Chain}, antes LLM03).
+\item \textbf{MITRE ATLAS} (v2026.10)~\cite{atlas}, el equivalente de \sig{ATTCK} para sistemas de IA. Las técnicas principales son AML.T0051.001 (inyección indirecta de instrucciones en el \sig{LLM}), AML.T0086 (exfiltración mediante la invocación de herramientas del agente) y AML.T0010 (compromiso de la cadena de suministro de IA).
+\item \textbf{OWASP Top 10 for LLM Applications 2026}~\cite{owaspllm}, con LLM01 (\emph{Prompt Injection}), LLM02 (\emph{Sensitive Information Disclosure}), LLM03 (\emph{Excessive Agency}) y LLM04 (\emph{Supply Chain}).
 \item \textbf{OWASP Top 10 for Agentic Applications}~\cite{owaspagentic}, publicado en diciembre de 2025, que encabeza su lista con el secuestro del objetivo del agente (ASI01).
 \end{itemize}
 
-En el caso concreto de MCP se han identificado cuatro clases de ataque. El \textbf{envenenamiento de herramientas} (\emph{tool poisoning}) oculta instrucciones en la descripción de una herramienta~\cite{invariant}. En el \textbf{\emph{rug pull}}, la definición de una herramienta cambia después de su aprobación. En el \textbf{\emph{tool shadowing}}, un servidor malicioso altera el uso de otro legítimo. Por último, el \textbf{contrabando de datos} esconde información en los parámetros de llamadas aparentemente inocuas.
+En MCP se han identificado cuatro clases de ataque: el \textbf{envenenamiento de herramientas} oculta instrucciones en su descripción~\cite{invariant}, el \textbf{\emph{rug pull}} cambia una definición ya aprobada, el \textbf{\emph{tool shadowing}} altera el uso de un servidor legítimo desde otro malicioso y el \textbf{contrabando de datos} esconde información en parámetros aparentemente inocuos.
 
 \section{Incidentes documentados}\label{sec:incidentes}
 
-Estos ataques ya se han observado fuera del laboratorio. La Tabla~\ref{tab:incidentes} resume los incidentes que fundamentan la probabilidad asignada a cada amenaza en el modelo de amenazas. Todos comparten una característica: \textbf{el vector es contenido, no código}, y la acción dañina la ejecuta el agente con permisos legítimos.
+La Tabla~\ref{tab:incidentes} resume los incidentes que fundamentan la probabilidad asignada a cada amenaza en el modelo de amenazas. Todos comparten una característica: \textbf{el vector es contenido, no código}, y la acción dañina la ejecuta el agente con permisos legítimos.
 
 \begin{table}[!htbp]
 \centering\small
@@ -46,20 +44,9 @@ Amazon Q Developer (CVE-2025-8217) & 2025 & \emph{Prompt} destructivo insertado 
 
 \section{Defensas existentes y brecha identificada}\label{sec:defensas}
 
-Las defensas propuestas se agrupan en cuatro familias:
-\begin{itemize}
-\item \textbf{Defensas en el \emph{prompt}}: endurecen las instrucciones del sistema y delimitan el contenido no confiable, por ejemplo con \emph{spotlighting}~\cite{spotlighting}. Reducen la tasa de éxito, pero dependen de que el modelo obedezca y se degradan ante ataques adaptativos.
-\item \textbf{Clasificadores de entradas}: modelos o heurísticas que detectan instrucciones incrustadas en los datos. Son probabilísticos, vulnerables a la paráfrasis y siempre presentan un compromiso entre falsos positivos y falsos negativos~\cite{perez}.
-\item \textbf{Defensas por diseño}: arquitecturas que separan el flujo de control del flujo de datos, como CaMeL~\cite{camel}. Ofrecen garantías fuertes, pero exigen reconstruir el agente.
-\item \textbf{Pasarelas y escáneres MCP}: herramientas emergentes que analizan las descripciones de herramientas o intermedian el tráfico, en general con comprobaciones estáticas.
-\end{itemize}
+Las defensas propuestas se agrupan en cuatro familias. Las \textbf{defensas en el \emph{prompt}}, como el \emph{spotlighting}~\cite{spotlighting}, dependen de que el modelo obedezca. Los \textbf{clasificadores de entradas} son probabilísticos y vulnerables a la paráfrasis~\cite{perez}. Las \textbf{defensas por diseño}, como CaMeL~\cite{camel}, ofrecen garantías fuertes, pero exigen reconstruir el agente. Las \textbf{pasarelas y escáneres MCP} emergentes se limitan, en general, a comprobaciones estáticas.
 
-Los bancos de pruebas InjecAgent~\cite{injecagent} y AgentDojo~\cite{agentdojo} han mostrado que los agentes con herramientas son muy vulnerables a la inyección indirecta y que las defensas suelen pagar su eficacia con pérdida de utilidad. A partir de esta revisión se identifican tres carencias, que son las que aborda este trabajo:
-\begin{enumerate}
-\item Las defensas no se integran en las operaciones de seguridad: no producen telemetría que pueda consumir un SIEM ni permiten una respuesta automatizada.
-\item Las evaluaciones rara vez cuantifican el coste en utilidad con un conjunto de tareas legítimas fijado de antemano y centrado en los casos ambiguos.
-\item Hay poca evidencia, en arquitecturas MCP, sobre qué control cubre qué ataque.
-\end{enumerate}
+Los bancos de pruebas InjecAgent~\cite{injecagent} y AgentDojo~\cite{agentdojo} muestran que los agentes con herramientas son muy vulnerables a la inyección indirecta y que las defensas suelen pagar su eficacia con utilidad. De esta revisión se extraen las tres carencias que aborda el trabajo: las defensas no producen telemetría para un SIEM ni permiten una respuesta automatizada, las evaluaciones rara vez miden el coste en utilidad con tareas legítimas fijadas de antemano, y hay poca evidencia sobre qué control cubre qué ataque en arquitecturas MCP.
 
 MCP-Guard, la pasarela que se propone, actúa en la capa de protocolo, entre el agente y sus herramientas, de modo que no exige modificar el modelo ni los servidores. La Tabla~\ref{tab:familias} la sitúa frente a las cuatro familias anteriores. Sus controles se describen en el capítulo~\ref{sec:desarrollo}.
 
@@ -81,4 +68,4 @@ Escáneres estáticos MCP & Sí & No & Bajo & Limitada \\
 
 \section{Marco normativo}\label{sec:normativo}
 
-El Reglamento (UE) 2024/1689 de Inteligencia Artificial~\cite{aiact} impone a los sistemas de alto riesgo tres grupos de obligaciones relevantes aquí: el registro automático de eventos (art.~12), la supervisión humana efectiva (art.~14) y la exactitud, solidez y ciberseguridad (art.~15). Este último exige resiliencia frente a los intentos de terceros de alterar el uso o el comportamiento del sistema explotando sus vulnerabilidades, lo que incluye las entradas diseñadas para inducir errores. Cuando un agente se emplea en un caso de uso de alto riesgo, la telemetría de MCP-Guard, la correlación en el SIEM y el aislamiento de sesiones con revisión humana contribuyen directamente a esas tres obligaciones.
+El Reglamento (UE) 2024/1689 de Inteligencia Artificial~\cite{aiact} exige a los sistemas de alto riesgo el registro automático de eventos (art.~12), la supervisión humana efectiva (art.~14) y la exactitud, solidez y ciberseguridad (art.~15). En un caso de uso de alto riesgo, la telemetría de MCP-Guard, la correlación en el SIEM y el aislamiento de sesiones con revisión humana contribuyen a las tres.
