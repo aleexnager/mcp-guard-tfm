@@ -188,6 +188,25 @@ El \code{session\_id} de las alertas coincide con el de los eventos del propio a
 \item \textbf{Reversión.} El analista puede revocar el aislamiento tras revisar el caso, lo que permite tratar los falsos positivos de la correlación (3,8\,\%).
 \end{enumerate}
 
+\begin{table}[H]
+\centering\small
+\caption*{\textbf{E.1.} Desglose del MTTR (segunda medición, 21/12/2026; $n=12$ aislamientos). Marcas de milisegundos tomadas de \code{docker logs -t} y \code{docker inspect} con \code{soar/scripts/measure\_breakdown.py}, sin modificar el flujo ni la pasarela.}
+\begin{tabular}{@{}l c c@{}}
+\toprule
+\textbf{Tramo} & \textbf{Mediana} & \textbf{p90} \\
+\midrule
+Alerta de Wazuh $\rightarrow$ llegada a Shuffle & 1,11\,s & 2,13\,s \\
+Llegada a Shuffle $\rightarrow$ arranque del \emph{worker} (Orborus) & 2,80\,s & 19,41\,s \\
+Arranque del \emph{worker} $\rightarrow$ inicio de la llamada & 2,08\,s & 2,34\,s \\
+Llamada a \code{/admin/sessions} & 6\,ms & 8\,ms \\
+\midrule
+MTTR (alerta $\rightarrow$ evento \code{guard\_admin}) & 6,15\,s & 23,53\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+En esta medición el MTTD fue de 0,87\,s de mediana con la alerta individual y de 1,03\,s con la de correlación. Una ejecución tras 20 minutos de inactividad dio un MTTR de 12,66\,s, dentro de la cola observada en caliente, de modo que no se aprecia un efecto de arranque en frío distinto. La primera medición (Tabla~\ref{tab:soc}) no registró marcas de milisegundos y no puede descomponerse.
+
 % ---------------------------------------------------------------
 \chapter{Datos experimentales}\label{anx:datos}
 
@@ -343,7 +362,7 @@ Las capturas se obtuvieron de forma automatizada sobre el laboratorio en ejecuci
 
 \begin{figure}[H]\centering
 \captura{H6-shuffle-workflow.png}{\linewidth}{6cm}
-\caption{Diseño del flujo de respuesta en Shuffle, con las ramas de aislamiento y de notificación.}\label{fig:h6}
+\caption{Flujo de respuesta en Shuffle, con las ramas de aislamiento y de notificación.}\label{fig:h6}
 \end{figure}
 
 \begin{figure}[H]\centering

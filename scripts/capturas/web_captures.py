@@ -76,35 +76,43 @@ def panel_clip(page, y_from: float, x0: float, width: float, ratio: float) -> di
     return {"x": x0, "y": y_from, "width": width, "height": width / ratio}
 
 
-def shot_wazuh_alerts(p, sid: str, out: Path, zoom: float) -> tuple[int, int]:
-    """Window 1200x800 and DSF 2 as specified. The figure is printed at 8 cm wide, so the page is zoomed with html{zoom} (this one
-    does reflow the layout) to enlarge the text, the time histogram is hidden (irrelevant here) and the crop runs from the query
-    bar to the last table row, so that it is one contiguous, legible block."""
-    b, ctx = wazuh_ctx(p)
-    pg = ctx.new_page()
-    q = f'data.session_id:"{sid}" and rule.id:(100110 or 100170)'
-    pg.goto(discover_url(q, "rule.id,rule.level,rule.groups,rule.description"), wait_until="networkidle", timeout=90000)
-    pg.wait_for_timeout(4000)
-    if zoom != 1.0:
-        pg.evaluate(f"document.documentElement.style.zoom='{zoom}'")
-        pg.wait_for_timeout(2500)
-    pg.evaluate("""() => {
-        const t=[...document.querySelectorAll('svg,canvas')].find(e=>{const r=e.getBoundingClientRect(); return r.width>150&&r.height>60;});
-        const table=document.querySelector('[data-test-subj="discoverTable"]');
-        let n=t; while(n.parentElement && !n.parentElement.contains(table)) n=n.parentElement;
-        n.style.display='none'; }""")
-    pg.wait_for_timeout(2000)
-    assert_no_leak(pg, "wazuh alerts")
-    q_box = pg.locator('[data-test-subj="queryInput"]').first.bounding_box()
-    tab = pg.locator('[data-test-subj="discoverTable"]').first.bounding_box()
-    rows = [r for r in pg.locator('[data-test-subj="discoverTable"] tr').all() if r.bounding_box()]
-    last = rows[-1].bounding_box()
-    y0 = q_box["y"] - 16
-    x0 = tab["x"] - 6
-    clip = {"x": x0, "y": y0, "width": 662, "height": last["y"] + last["height"] - y0 + 14}
-    png = pg.screenshot(clip=clip)
+def shot_wazuh_alerts(p, sid: str, out: Path, font_px: int = 16, width: int = 520) -> tuple[int, int]:
+    """fig-wazuh-alertas, printed at 8 cm. A real Discover crop cannot give 4 columns at >= 7 pt on 8 cm (the panel clips cells to a fixed
+    height and its columns are ~900 px wide), so the figure is a TABLE IN DISCOVER'S STYLE built from the REAL documents of the two
+    alerts (queried from the Wazuh indexer by session_id): same time, rule.id, rule.description and rule.groups values.
+    Legibility: font_px * 302 / width >= 9.33 css px (7 pt) -> 16 * 302 / 520 = 9.3 px."""
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport={"width": 1200, "height": 800}, device_scale_factor=3, ignore_https_errors=True)
+    r = ctx.request.post("https://127.0.0.1:9200/wazuh-alerts-*/_search", data=json.dumps({
+        "size": 10, "sort": [{"timestamp": "asc"}], "_source": ["timestamp", "rule.id", "rule.level", "rule.description", "rule.groups", "data.session_id"],
+        "query": {"bool": {"filter": [{"match_phrase": {"data.session_id": sid}}, {"terms": {"rule.id": ["100110", "100170"]}}]}}}),
+        headers={"content-type": "application/json", "authorization": "Basic " + __import__("base64").b64encode(
+            f"{os.environ['CAP_DASH_USER']}:{os.environ['CAP_DASH_PASS']}".encode()).decode()})
+    hits = [h["_source"] for h in r.json()["hits"]["hits"]]
+    assert {h["rule"]["id"] for h in hits} == {"100110", "100170"}, "the two alerts of the session were not found"
+    import datetime as dt
+    rows = []
+    for h in hits:
+        t = dt.datetime.strptime(h["timestamp"], "%Y-%m-%dT%H:%M:%S.%f%z").astimezone(dt.timezone.utc)
+        rows.append(f"<tr><td>{t.strftime('%b %d, %Y @ %H:%M:%S')}.{t.microsecond // 1000:03d}</td><td><mark>{h['rule']['id']}</mark></td>"
+                    f"<td>{html_escape(h['rule']['description'])}</td><td>{html_escape(', '.join(h['rule']['groups']))}</td></tr>")
+    css = (f"body{{margin:0;background:#fff}}table{{border-collapse:collapse;width:{width}px;table-layout:fixed;font:{font_px}px/1.28 'Roboto Mono','DejaVu Sans Mono',monospace;color:#343741}}"
+           "th{text-align:left;font-weight:700;padding:6px 5px;border-bottom:1px solid #d3dae6}td{vertical-align:top;padding:7px 5px;border-bottom:1px solid #d3dae6;overflow-wrap:anywhere}"
+           "mark{background:#ffff00;color:#000}")
+    page = ctx.new_page()
+    page.set_content(f"<style>{css}</style><table><colgroup><col style='width:17%'><col style='width:13%'><col style='width:41%'><col style='width:29%'></colgroup>"
+                     "<thead><tr><th>Time</th><th>rule.id</th><th>rule.description</th><th>rule.groups</th></tr></thead><tbody>" + "".join(rows) + "</tbody></table>")
+    page.wait_for_timeout(500)
+    box = page.locator("table").bounding_box()
+    png = page.screenshot(clip={"x": 0, "y": 0, "width": box["width"], "height": box["height"] + 2})
+    print(f"   table {box['width']:.0f}x{box['height']:.0f} css px; font {font_px}px -> ~{font_px * 302 / box['width'] * 0.75:.1f} pt printed at 8 cm; {len(rows)} real documents")
     b.close()
-    return fit_ratio(png, 1.5, 1.8, out)
+    return fit_ratio(png, 1.4, 1.6, out)
+
+
+def html_escape(t: str) -> str:
+    import html
+    return html.escape(t)
 
 
 def shot_wazuh_detail(p, sid: str, out: Path, zoom: float) -> tuple[int, int]:
@@ -156,7 +164,7 @@ def shot_shuffle_exec(p, exec_id: str, out: Path) -> tuple[int, int]:
     return fit_ratio(png, 1.4, 1.6, out)
 
 
-def shot_shuffle_workflow(p, out: Path) -> tuple[int, int]:
+def shot_shuffle_workflow_diagram(p, out: Path) -> tuple[int, int]:
     """The editor canvas does not print the names of HTTP nodes, so the design is drawn from the exported workflow
     (soar/workflows/mcp_guard_response.json): same nodes, same conditions, nothing taken from the live UI."""
     wf = json.loads(Path("soar/workflows/mcp_guard_response.json").read_text())
@@ -225,21 +233,40 @@ def shot_shuffle_workflow(p, out: Path) -> tuple[int, int]:
     return fit_ratio(png, 2.2, 2.6, out)
 
 
+def shot_shuffle_workflow_real(p, out: Path) -> tuple[int, int]:
+    """Real capture of the Shuffle workflow editor (canvas only, no side panels). The editor prints a node's name only on hover, so the
+    pointer rests on `isolate_session`; the trigger and `route` are labelled by default."""
+    b = p.chromium.launch()
+    ctx = b.new_context(viewport=VIEW, device_scale_factor=3)
+    ctx.request.post(f"{SHUF}/api/v1/login", data=json.dumps({"username": os.environ["CAP_SHUF_USER"], "password": os.environ["CAP_SHUF_PASS"]}),
+                     headers={"content-type": "application/json"})
+    pg = ctx.new_page()
+    pg.goto(f"{SHUF}/workflows/{WORKFLOW}", wait_until="networkidle", timeout=90000)
+    pg.wait_for_timeout(6000)
+    pg.mouse.move(823, 385)
+    pg.wait_for_timeout(1800)
+    assert_no_leak(pg, "shuffle workflow")
+    png = pg.screenshot(clip={"x": 620, "y": 300, "width": 440, "height": 183})
+    b.close()
+    return fit_ratio(png, 2.2, 2.6, out)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--session-id", required=True)
     ap.add_argument("--exec-id", required=True)
     ap.add_argument("--out", default="docs/memoria/latex/figuras/capturas")
     ap.add_argument("--only", default="")
-    ap.add_argument("--alerts-zoom", type=float, default=1.0)
+    ap.add_argument("--alerts-zoom", type=float, default=1.5)
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     jobs = {
-        "fig-wazuh-alertas.png": lambda p, f: shot_wazuh_alerts(p, a.session_id, f, a.alerts_zoom),
+        "fig-wazuh-alertas.png": lambda p, f: shot_wazuh_alerts(p, a.session_id, f),
         "H5-wazuh-detalle-alerta.png": lambda p, f: shot_wazuh_detail(p, a.session_id, f, 1.0),
         "fig-shuffle-aislamiento.png": lambda p, f: shot_shuffle_exec(p, a.exec_id, f),
-        "H6-shuffle-workflow.png": lambda p, f: shot_shuffle_workflow(p, f),
+        "H6-shuffle-workflow.png": lambda p, f: shot_shuffle_workflow_real(p, f),
+        "H6b-shuffle-workflow-diagrama.png": lambda p, f: shot_shuffle_workflow_diagram(p, f),
     }
     with sync_playwright() as p:
         for name, fn in jobs.items():

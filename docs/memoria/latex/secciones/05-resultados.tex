@@ -220,7 +220,7 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la configuración titular sin el filtro (e). Más capturas del laboratorio en funcionamiento en el Anexo~H.}\label{fig:soc-capturas}
 \end{figure}
 
-No se midió la descomposición del MTTR. La llamada de aislamiento a la pasarela tarda milisegundos, por lo que la mayor parte del tiempo corresponde previsiblemente a la orquestación de Shuffle, que arranca un contenedor de trabajo en cada ejecución; si es así, se trata de un límite de la arquitectura del SOAR y no de la lógica de detección. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la observación y la contención de la sesión, no la exposición al ataque.
+Una segunda medición, con marcas de milisegundos y 12 aislamientos, descompone el MTTR \anexo{E}. La llamada a la pasarela tarda 6\,ms; el tiempo se va en la orquestación de Shuffle y, sobre todo, en la recogida del trabajo por su planificador (Orborus), que crea los contenedores por lotes. Ese tramo es bimodal: 7 aislamientos esperan menos de 3\,s y 5 entre 9 y 22\,s. La mediana del MTTR (6,15\,s) es del mismo orden que la de la primera medición, pero aparece una cola (p90 de 23,5\,s) que aquella no mostró. Es, por tanto, un límite de la arquitectura del SOAR, no de la detección ni de la pasarela, y ajustar la recogida de Orborus es la palanca evidente. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la contención de la sesión, no la exposición al ataque.
 
 \section{Coste computacional y comportamiento del agente}
 

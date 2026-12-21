@@ -184,6 +184,7 @@ La respuesta se diseñó en dos niveles, por dos razones: la pasarela ya ha cont
 \item \textbf{Alerta de correlación (100170):} Shuffle deduplica por \code{session\_id}, aísla la sesión a través de \code{/admin/sessions} y notifica al analista. El aislamiento es reversible.
 \item \textbf{Alertas individuales (100110--100150):} solo se notifican para revisión, sin aislamiento automático.
 \end{itemize}
+Otras cuatro reglas auditan la propia respuesta y no se reenvían a Shuffle: la 100180 registra cada aislamiento (la 100181, su repetición deduplicada), la 100182 su revocación y la 100155 cada llamada denegada a una sesión ya aislada, que queda fuera del grupo de bloqueos para no realimentar la correlación.
 El aislamiento de sesión es el equivalente, en el plano del agente, a la revocación de credenciales de la contención inmediata: detiene la actividad sin destruir los registros que necesita el análisis~\cite{ucm-concepcion}.
 
 El encuadre es deliberado. \textbf{La prevención la realiza la pasarela en línea; el SOC aporta visibilidad, correlación y contención a nivel de sesión.} Por eso, el MTTD y el MTTR miden la capacidad de observación y respuesta del SOC, no el tiempo de bloqueo de la acción, que ya se había producido.
