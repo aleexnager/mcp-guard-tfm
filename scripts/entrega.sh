@@ -45,12 +45,15 @@ GL=ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2b
 # Hallazgos ya revisados a mano (ADR-022): fixtures y referencias a variables de entorno. Huellas en modo directorio (sin commit).
 cp scripts/entrega/gitleaks.ignore "$TMP/.gitleaksignore"
 set +e
-docker run --rm --network none -v "$OUT":/repo:ro -v "$TMP/.gitleaksignore":/ign:ro $GL dir /repo --no-banner --redact \
-  --gitleaks-ignore-path /ign -f json -r /dev/stdout > "$TMP/gl.json" 2>"$TMP/gl.err"; GLRC=$?
+mkdir "$TMP/rep"; chmod 777 "$TMP/rep"
+docker run --rm --network none -v "$OUT":/repo:ro -v "$TMP/.gitleaksignore":/ign:ro -v "$TMP/rep":/rep $GL dir /repo --no-banner --redact \
+  --gitleaks-ignore-path /ign -f json -r /rep/r.json >/dev/null 2>"$TMP/gl.err"; GLRC=$?
 set -e
-python3 - "$TMP/gl.json" <<'PY'
-import json, sys
-t = open(sys.argv[1]).read(); r = json.loads(t[t.index("["):]) if "[" in t else []
+python3 - "$TMP/rep/r.json" "$GLRC" <<'PY'
+import json, os, sys
+if sys.argv[2] not in ("0", "1") or not os.path.exists(sys.argv[1]):
+    sys.exit("gitleaks no produjo informe (código %s)" % sys.argv[2])   # nunca dar por bueno un escaneo que no se ha hecho
+r = json.load(open(sys.argv[1])) or []
 print(f"      gitleaks: {len(r)} hallazgos sin revisar")
 for f in r: print("        ", f["RuleID"], f["File"].replace("/repo/", ""), f["StartLine"], f.get("Fingerprint", ""))
 sys.exit(1 if r else 0)
