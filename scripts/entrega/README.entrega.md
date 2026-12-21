@@ -10,7 +10,7 @@ MCP-Guard es la pasarela (proxy JSON-RPC) que se interpone entre el agente y los
 
 ## 2. Requisitos
 
-**Hardware (equipo de referencia):** 32 GB de RAM (con WSL2 limitado a 24 GB si se usa Windows), GPU NVIDIA con 6 GB de VRAM o más (probado con una RTX 2060) y unos 32 GB libres de disco. Esa cifra sale de medir las 19 imágenes del compose con `docker image ls` (unos 22 GB, contando las capas compartidas una vez por imagen) y el volumen de modelos de Ollama (unos 9,2 GB). Sin GPU el laboratorio funciona en CPU, pero mucho más despacio (unos 40 s por llamada al modelo principal, con una mediana de 42,5 s en `experiments/results/model_selection/20261112-f0-cpu_summary.md`).
+**Hardware (equipo de referencia):** 32 GB de RAM (con WSL2 limitado a 24 GB si se usa Windows), GPU NVIDIA con 6 GB de VRAM o más (probado con una RTX 2060). El despliegue ocupa unos 30 GB con los tres perfiles y el modelo principal (36 GB con el modelo de contraste). Se recomiendan 50 GB libres. Sin GPU el laboratorio funciona en CPU, pero mucho más despacio (unos 40 s por llamada al modelo principal, con una mediana de 42,5 s en `experiments/results/model_selection/20261112-f0-cpu_summary.md`).
 
 **Software:**
 - Linux (probado en Ubuntu 24.04 sobre WSL2), Docker Engine y Docker Compose v2 (probado con Docker 29.9.3 y Compose 5.7.1).
@@ -79,7 +79,7 @@ python3 experiments/runner/ablation.py report  --campaign mia
 ```
 compose.yaml, docker-compose.gpu.yml, .env.example   punto de entrada de Docker Compose y variables de entorno
 lab/            laboratorio: agente, servidores MCP, infraestructura atacante (web maliciosa, servidor MCP malicioso, colector)
-mcp_guard/      pasarela MCP-Guard (controles a a e), políticas y pruebas unitarias
+mcp_guard/      pasarela MCP-Guard (controles (a) a (e)), políticas y pruebas unitarias
 siem/           Wazuh: decoders, reglas (100110 a 100182), configuración y pruebas
 soar/           Shuffle: flujo de respuesta, sumidero de notificaciones, scripts de medición y datos de las mediciones
 experiments/    escenarios (payloads y criterio de éxito), tareas legítimas, runner, selección de modelo y resultados

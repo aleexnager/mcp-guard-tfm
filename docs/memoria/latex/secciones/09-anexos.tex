@@ -18,13 +18,32 @@
 \item Conexión a Internet en el primer arranque, para descargar las imágenes y el modelo.
 \end{itemize}
 
-\textbf{Despliegue y ejecución.}
+\textbf{Despliegue.} Los comandos se ejecutan desde la raíz del repositorio. El \code{README.md} de la rama \code{entrega} detalla cada paso.
 \begin{verbatim}
-git clone <repositorio> mcp-guard-tfm && cd mcp-guard-tfm
+git clone --branch entrega <repositorio> mcp-guard-tfm && cd mcp-guard-tfm
 cp .env.example .env
-docker compose up -d                                # laboratorio (perfil lab)
-COMPOSE_PROFILES=lab,siem,soar docker compose up -d # laboratorio + SIEM + SOAR
-python3 experiments/runner/ablation.py plan   # plan y coste
+scripts/gen_secrets.sh                       # token y credenciales locales
+docker compose up -d                         # perfiles setup y lab: descarga
+#   después, en .env: COMPOSE_PROFILES=lab   # sin salida a Internet
+docker compose --profile siem up -d --wait wazuh.dashboard
+docker compose --profile siem run --rm siem-setup
+docker compose --profile lab --profile siem --profile soar up -d
+python3 soar/scripts/setup_shuffle.py        # con .env cargado
+scripts/check_egress.sh                      # comprueba el aislamiento
+\end{verbatim}
+
+\textbf{Regenerar las tablas de la memoria} a partir de los datos versionados, sin levantar contenedores:
+\begin{verbatim}
+python3 experiments/runner/ablation.py report \
+        --campaign nov15b --attacks-from nov15
+python3 analysis/stats_cluster.py
+python3 soar/scripts/show_measurements.py nov20   # tabla del SOC
+python3 soar/scripts/show_measurements.py dec21   # desglose del Anexo E
+\end{verbatim}
+
+\textbf{Ejecutar una campaña nueva}, con el perfil \code{lab}:
+\begin{verbatim}
+python3 experiments/runner/ablation.py plan    --campaign <nombre>
 python3 experiments/runner/ablation.py attacks --campaign <nombre> --go
 python3 experiments/runner/ablation.py benign  --campaign <nombre> --go
 python3 experiments/runner/ablation.py report  --campaign <nombre>
@@ -36,7 +55,7 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \item El modelo se descarga automáticamente mediante un servicio efímero.
 \item El \emph{runner} verifica antes de cada celda que no hay salida a Internet, y se niega a ejecutar si la hay.
 \item Cada fase registra el \emph{commit}, los \emph{hashes} de sus entradas y el estado del árbol de trabajo.
-\item Las campañas de la memoria corresponden a las etiquetas \code{campaign-nov15} y \code{campaign-nov15b} del repositorio.
+\item Los datos de las campañas de la memoria están versionados en \code{experiments/results/ablation/} (\code{nov15} y \code{nov15b}), y las etiquetas \code{campaign-nov15} y \code{campaign-nov15b} de la rama \code{main} marcan el \emph{commit} con el que se ejecutaron.
 \end{itemize}
 
 % ---------------------------------------------------------------
