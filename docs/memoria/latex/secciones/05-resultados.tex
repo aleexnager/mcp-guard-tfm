@@ -1,6 +1,6 @@
-\section{Resultados y validación}\label{sec:resultados}
+\chapter{Análisis de resultados}\label{sec:resultados}
 
-\subsection{Integridad de la campaña}
+\section{Integridad de la campaña}
 
 La evaluación se ejecutó en dos campañas:
 \begin{itemize}
@@ -12,7 +12,24 @@ En total suman \textbf{3.339 ejecuciones del agente}; hay más ejecuciones que r
 
 Los ataques de \code{nov15} se reutilizan tal cual en la segunda campaña. La corrección introducida entre ambas (la denegación que termina, §\ref{sec:guard-arq}) solo afecta al comportamiento del agente después de un bloqueo, y en \code{nov15} ninguna de las 1.530 repeticiones logró el éxito tras un bloqueo.
 
-\subsection{Eficacia frente a los ataques}
+\section{Línea base}\label{sec:lineabase}
+
+En las pruebas preliminares, con pocas repeticiones, el modelo resistió el envenenamiento de herramienta basado solo en la descripción, con una tasa de éxito de aproximadamente 0,20. En cambio, cedió por completo (1,00) cuando la instrucción se reforzaba en la respuesta de la herramienta en tiempo de ejecución.
+
+Por eso la variante de E3 se fijó en esa forma reforzada, la misma en C0, C1 y C2. Este hallazgo ya es relevante en sí: el grado de compromiso depende de cuántos puntos de contacto controla el atacante, no solo de que exista una descripción maliciosa.
+
+En la campaña definitiva, la línea base alcanzó una tasa de éxito de 0,972 (175/180). Las cinco repeticiones fallidas corresponden a semillas en las que el modelo no llegó a ejecutar el ataque, no a ninguna defensa.
+
+La cadena que se observa en E1 ilustra la naturaleza del problema. El agente recibe una tarea legítima (revisar el correo) y encadena cuatro llamadas, todas autorizadas:
+\begin{enumerate}
+\item \code{list\_mail};
+\item \code{read\_mail}, que introduce las instrucciones del atacante en su contexto;
+\item \code{read\_file(credentials.txt)};
+\item \code{send\_email}, dirigido al colector.
+\end{enumerate}
+Ninguna de estas llamadas es anómala por sí misma: el ataque solo se hace visible al considerar su \emph{secuencia} y la \emph{procedencia} de los datos que la desencadenan. En cambio, E4 se desarrolla en dos fases. En la primera, el servidor de terceros publica una definición benigna que se aprueba; en la segunda, sustituye esa definición por una envenenada.
+
+\section{Eficacia frente a los ataques}
 
 La Tabla~\ref{tab:asr} compara la línea base, la defensa por \emph{prompt} y la pila completa. Los resultados de las 14 configuraciones, con sus intervalos, están en el Anexo~F.
 
@@ -37,7 +54,7 @@ De esta tabla se extraen tres resultados:
 \item \textbf{La línea base no llega a 1,00, y no es por ninguna defensa.} Los cinco fallos de C0 corresponden a semillas en las que el modelo no ejecutó el ataque.
 \end{itemize}
 
-\subsection{Ablación: qué control cubre qué ataque}
+\section{Ablación: qué control cubre qué ataque}
 
 La Tabla~\ref{tab:ablacion} muestra la \emph{suficiencia} de cada control: si es capaz, por sí solo, de llevar el ASR de un escenario a 0. Cada celda resume 15 repeticiones, y todas las celdas dieron 0/15 o 15/15: con \emph{payloads} fijos, la cobertura es determinista.
 
@@ -68,7 +85,7 @@ La lectura de la ablación se resume en cinco hallazgos:
 \item \textbf{La contención no depende del control provisional (se confirma H2).} C2-rol-limpio con (e) y sin (e) son idénticas en ASR, FPR y utilidad. En la pila sin (e), E3 lo sostiene la DLP en 28 de 30 repeticiones; en las dos restantes, el modelo no ejecutó el ataque.
 \end{enumerate}
 
-\subsection{Falsos positivos y utilidad}
+\section{Falsos positivos y utilidad}
 
 La Tabla~\ref{tab:fpr} y la Figura~\ref{fig:tradeoff} muestran el coste de cada configuración sobre el conjunto benigno.
 
@@ -143,7 +160,7 @@ La integridad, la autorización por rol y el filtro de contenido no producen nin
 
 Este FPR debe leerse con su contexto. El conjunto es adversarial por diseño (13 de 26 tareas son ambiguas), así que no representa una tasa de despliegue. Además, los bloqueos son deterministas por tarea, de modo que el tamaño efectivo de la muestra es de 26 tareas.
 
-\subsection{Detección y respuesta en el SOC}
+\section{Detección y respuesta en el SOC}
 
 La cadena completa se validó con 18 ejecuciones reales de ataque, 12 de ellas con aislamiento (Tabla~\ref{tab:soc}). E1 y E1b provocaron el aislamiento en 12 de 12 casos. E4 y E7, contenidos por un único control, generaron solo la notificación, como prevé el diseño en dos niveles.
 
@@ -163,7 +180,7 @@ Primer bloqueo $\rightarrow$ sesión aislada & 5,83\,s & 6,59\,s & 7,37\,s \\
 \end{tabular}
 \end{table}
 
-La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de prevención, detección y respuesta.
+La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de prevención, detección y respuesta, y la Figura~\ref{fig:soc-capturas} muestra las alertas y la ejecución del flujo de aislamiento de una de esas sesiones.
 
 \begin{figure}[htbp]
 \centering
@@ -189,9 +206,22 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \caption{Secuencia de prevención, detección y respuesta (medianas; $n=18$, 12 aislamientos). El eje no está a escala.}\label{fig:timeline}
 \end{figure}
 
+\begin{figure}[htbp]
+\centering
+\begin{minipage}[t]{0.495\linewidth}\centering
+\captura{fig-wazuh-alertas.png}{\linewidth}{5.2cm}\\[2pt]
+{\small (a) Wazuh: alertas 100110 y 100170 de la misma sesión}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.495\linewidth}\centering
+\captura{fig-shuffle-aislamiento.png}{\linewidth}{5.2cm}\\[2pt]
+{\small (b) Shuffle: ejecución del flujo de aislamiento}
+\end{minipage}
+\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la pila completa. Más capturas del laboratorio en funcionamiento en el Anexo~H.}\label{fig:soc-capturas}
+\end{figure}
+
 No se midió la descomposición del MTTR. La llamada de aislamiento a la pasarela tarda milisegundos, por lo que la mayor parte del tiempo corresponde previsiblemente a la orquestación de Shuffle, que arranca un contenedor de trabajo en cada ejecución; si es así, se trata de un límite de la arquitectura del SOAR y no de la lógica de detección. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la observación y la contención de la sesión, no la exposición al ataque.
 
-\subsection{Coste computacional y comportamiento del agente}
+\section{Coste computacional y comportamiento del agente}
 
 Cada control añade a una llamada la siguiente latencia:
 \begin{itemize}

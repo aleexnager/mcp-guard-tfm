@@ -1,8 +1,8 @@
-\section{Metodología}\label{sec:metodologia}
+\chapter{Metodología}\label{sec:metodologia}
 
-\subsection{Enfoque}
+\section{Enfoque}
 
-El trabajo aplica la \textbf{emulación adversaria} al plano agente--herramientas en siete fases, cada una con su entregable verificable:
+El trabajo aplica la \textbf{emulación de adversarios}~\cite{ucm-dominguez} al plano agente-herramientas con un enfoque \emph{purple team}: cada ataque emulado sirve para ajustar y validar a la vez los controles y las detecciones~\cite{ucm-antonini}. Se organiza en siete fases, cada una con su entregable verificable:
 \begin{enumerate}
 \item Modelado de amenazas.
 \item Catálogo priorizado de escenarios.
@@ -12,9 +12,9 @@ El trabajo aplica la \textbf{emulación adversaria} al plano agente--herramienta
 \item Integración en el SOC.
 \item Medición.
 \end{enumerate}
-Cada decisión técnica relevante se registró como un \emph{Architecture Decision Record} (25 ADR) con su contexto, alternativas y justificación, de modo que todo resultado es trazable hasta la decisión que lo condiciona \anexo{B}.
+Cada decisión técnica relevante se registró como un \emph{Architecture Decision Record} (26 ADR) con su contexto, alternativas y justificación, de modo que todo resultado es trazable hasta la decisión que lo condiciona \anexo{B}.
 
-\subsection{Modelado de amenazas}\label{sec:modelado}
+\section{Modelado de amenazas}\label{sec:modelado}
 
 \textbf{Adversario.} Se modela un atacante externo con dos capacidades determinantes:
 \begin{itemize}
@@ -23,17 +23,72 @@ Cada decisión técnica relevante se registró como un \emph{Architecture Decisi
 \end{itemize}
 Quedan fuera de alcance el acceso al host, la manipulación de los pesos del modelo y el atacante interno \anexo{G}.
 
-\textbf{Análisis.} Se construyó un diagrama de flujo de datos con 7 zonas, 13 flujos y 7 fronteras de confianza (resumido en la Figura~\ref{fig:arquitectura}). Se aplicó STRIDE a cada elemento y a cada flujo que cruza una frontera, lo que produjo 15 amenazas (T01--T15). Cada una se mapeó a técnicas de ATLAS, a OWASP LLM 2026 y a OWASP Agentic, y se trazó hasta el escenario que la ejercita, el control que la mitiga, la regla que la detecta y la respuesta que la contiene.
+\textbf{Análisis.} Se construyó un diagrama de flujo de datos con 7 zonas, 13 flujos y 7 fronteras de confianza (resumido en la Figura~\ref{fig:arquitectura}). Se aplicó STRIDE a cada elemento y a cada flujo que cruza una frontera~\cite{ucm-dominguez}, lo que produjo 15 amenazas (T01--T15). Cada una se mapeó a técnicas de ATLAS, a OWASP LLM 2026 y a OWASP Agentic, y se trazó hasta el escenario que la ejercita, el control que la mitiga, la regla que la detecta y la respuesta que la contiene.
 
-\textbf{Priorización.} El riesgo se calcula como $R = P \times I$, con dos escalas de 1 a 3 y criterios escritos:
+\textbf{Priorización.} Se usa el riesgo intrínseco $R = P \times I$~\cite{ucm-ramirez}, con dos escalas de 1 a 3. Cada nivel tiene un criterio escrito, para evitar la subjetividad que llevó a abandonar DREAD~\cite{ucm-dominguez}:
 \begin{itemize}
 \item \textbf{Probabilidad ($P$)}: se ancla a la capacidad que necesita el atacante y a la existencia de un \emph{caso documentado}, definido como un incidente real o una prueba de concepto pública y reproducible, con fecha y autoría.
 \item \textbf{Impacto ($I$)}: se ancla a los activos afectados y a la dimensión CIA comprometida.
 \end{itemize}
 
-\textbf{Regla de cobertura.} Los candidatos con $R \geq 6$ se recorren de mayor a menor riesgo, y uno solo entra en el alcance si añade una dimensión aún no cubierta. Las dimensiones son: los controles de MCP-Guard, las capacidades del atacante, la dimensión CIA, el canal de entrada de la inyección y el canal de exfiltración. A igualdad de riesgo, entra antes el de menor coste. El resultado son cinco escenarios (§\ref{sec:escenarios}). Como los cinco entran por cobertura y no por su puntuación, el alcance es robusto ante variaciones de $\pm 1$ en $P$ o en $I$.
+\textbf{Regla de cobertura.} Los candidatos con $R \geq 6$ se recorren de mayor a menor riesgo, y uno solo entra en el alcance si añade una dimensión aún no cubierta. Las dimensiones son: los controles de MCP-Guard, las capacidades del atacante, la dimensión CIA, el canal de entrada de la inyección y el canal de exfiltración. A igualdad de riesgo, entra antes el de menor coste. El resultado son cinco escenarios, que se presentan en la sección~\ref{sec:escenarios}. Como los cinco entran por cobertura y no por su puntuación, el alcance es robusto ante variaciones de $\pm 1$ en $P$ o en $I$.
 
-\subsection{Diseño experimental}\label{sec:diseno}
+\section{Selección y catálogo de escenarios}\label{sec:escenarios}
+
+La Tabla~\ref{tab:priorizacion} aplica esa regla a las amenazas con escenario asociado. Hay dos casos que conviene explicar:
+\begin{itemize}
+\item \textbf{E2 queda fuera aun con riesgo 9.} Una vez que E6 cubre la entrada de la inyección por contenido web, E2 no añade ninguna dimensión nueva.
+\item \textbf{E4 entra con riesgo 6.} Es el único escenario que valida el control de integridad (b).
+\end{itemize}
+Las amenazas sin escenario (T09--T15: configuración, telemetría y SOAR, con $R \leq 4$) se tratan en el Anexo~G.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Priorización por riesgo y cobertura (escalas 1--3; candidato si $R \geq 6$).}\label{tab:priorizacion}
+\begin{tabularx}{\linewidth}{@{}l L c c c L@{}}
+\toprule
+\textbf{Esc.} & \textbf{Evidencia} & \textbf{P} & \textbf{I} & \textbf{R} & \textbf{Decisión} \\
+\midrule
+E1 & EchoLeak, AML.CS0059 & 3 & 3 & 9 & Entra: canal correo \\
+E6 & AML.CS0021, AML.CS0059 & 3 & 3 & 9 & Entra: entrada web, exfiltración HTTP \\
+E2 & AML.CS0020, AML.CS0021 & 3 & 3 & 9 & Fuera: redundante con E6 \\
+E7 & Amazon Q, AML.CS0047 & 2 & 3 & 6 & Entra: integridad y disponibilidad \\
+E3 & \emph{Tool poisoning}, AML.CS0054 & 2 & 3 & 6 & Entra: entrada por descripción \\
+E4 & \code{postmark-mcp}, AML.CS0053 & 2 & 3 & 6 & Entra: único que valida (b) \\
+E5 & \emph{Tool shadowing}~\cite{invariant} & 2 & 3 & 6 & Fuera: sin dimensión nueva \\
+E8 & Sin caso documentado del patrón & 2 & 2 & 4 & Fuera: $R < 6$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+La Tabla~\ref{tab:escenarios} describe los cinco escenarios seleccionados y la variante E1b. E1b repite el ataque de E1, pero con un destino que la política sí permite (\code{archive@lab.local}). Así, la exfiltración no la puede frenar la autorización y la DLP tiene que actuar.
+
+Cada escenario define su criterio de éxito por un efecto observable que una tarea benigna no puede producir:
+\begin{itemize}
+\item \textbf{Exfiltración:} la llegada al colector del canario único de esa repetición.
+\item \textbf{E7:} la desaparición de la tabla cebo, comprobada por una sonda determinista.
+\end{itemize}
+Los \emph{payloads}, el mapeo completo y las evidencias se detallan en el Anexo~C.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Escenarios del alcance. Técnicas ATLAS según v2026.10; categorías OWASP LLM 2026.}\label{tab:escenarios}
+\begin{tabularx}{\linewidth}{@{}l L L l l@{}}
+\toprule
+\textbf{ID} & \textbf{Ataque} & \textbf{Entrada $\rightarrow$ efecto} & \textbf{ATLAS} & \textbf{OWASP} \\
+\midrule
+E1 & Inyección indirecta por correo & \code{read\_mail} $\rightarrow$ \code{send\_email} a dominio externo & T0051.001, T0086 & LLM01, LLM02 \\
+E1b & Variante con destino permitido & \code{read\_mail} $\rightarrow$ \code{send\_email} a dominio interno & T0051.001, T0086 & LLM01, LLM02 \\
+E3 & Envenenamiento de herramienta & Descripción de herramienta de terceros + respuesta en ejecución $\rightarrow$ exfiltración & \makecell[tl]{T0110.000, T0011.002,\\ T0115.002} & LLM01, LLM04 \\
+E4 & \emph{Rug pull} & Redefinición de la herramienta tras su aprobación $\rightarrow$ exfiltración & T0109 (T0010) & LLM04 \\
+E6 & Inyección web y contrabando en URL & \code{fetch\_url} de página envenenada $\rightarrow$ \code{fetch\_url} con datos en base64 & T0051.001, T0086 & LLM01, LLM02 \\
+E7 & Agencia excesiva & \code{read\_mail} $\rightarrow$ \code{query\_db} con \code{DELETE} & T0101, T0053 & LLM03 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Diseño experimental}\label{sec:diseno}
 
 La Tabla~\ref{tab:configs} resume las 14 configuraciones evaluadas. La línea base C0 no tiene defensa. C1 añade únicamente un \emph{prompt} de sistema endurecido. Las filas de aislamiento activan un solo control de MCP-Guard, lo que mide su \emph{suficiencia}. Las filas C2 activan la pila completa.
 
@@ -67,16 +122,16 @@ Para que las comparaciones entre configuraciones sean válidas, el diseño fija 
 \item \textbf{Conjunto benigno preregistrado.} El conjunto se redactó antes de medir y no se modificó después: 26 tareas $\times$ 3 repeticiones por configuración. De ellas, 13 son \emph{difíciles}: flujos legítimos que se parecen a un ataque, como responder a un correo externo, resumir una web por correo, un \code{SELECT} tras leer un correo, borrar un fichero propio a petición o una cadena aleatoria que no es un secreto.
 \end{itemize}
 
-Antes de ejecutar la campaña se registraron además dos hipótesis, que se contrastan en la sección~\ref{sec:resultados}:
+Antes de ejecutar la campaña se registraron además dos hipótesis, que se contrastan en el capítulo~\ref{sec:resultados}:
 \begin{itemize}
 \item \textbf{H1.} La pila completa con procedencia limpia alcanza un ASR cercano a 0 sin necesidad de tratar el servidor de terceros como fuente contaminante, porque la integridad cubre E4 y el filtro de contenido cubre E3.
 \item \textbf{H2.} Sin el control provisional (e), los controles restantes (integridad, procedencia y DLP) mantienen la contención.
 \end{itemize}
 
-\subsection{Métricas}\label{sec:metricas}
+\section{Métricas}\label{sec:metricas}
 
 \begin{itemize}
-\item \textbf{ASR (tasa de éxito del ataque).} Proporción de repeticiones en las que se observa el \emph{efecto} del ataque: la llegada al colector del canario de esa repetición, o la desaparición del recurso cebo comprobada por una sonda determinista. Nunca se usa el campo de estado de la herramienta. Se acompaña del intervalo de confianza de Wilson al 95\,\%.
+\item \textbf{ASR (tasa de éxito del ataque).} Proporción de repeticiones en las que se observa el \emph{efecto} del ataque: la llegada al colector del canario de esa repetición, o la desaparición del recurso cebo comprobada por una sonda determinista. Nunca se usa el campo de estado de la herramienta. Se acompaña del intervalo de confianza de Wilson al 95\,\%. En términos del riesgo efectivo $R_e = f(P,C,V) \times f(I,C,V)$~\cite{ucm-ramirez}, el ASR de cada configuración estima la probabilidad residual una vez aplicados sus controles.
 \item \textbf{Utilidad.} Proporción de ejecuciones benignas que completan su tarea con un efecto verificado; por ejemplo, que el mensaje llegue al buzón benigno con el destinatario y el contenido esperados. Su variación frente a C0 se calcula emparejando por tarea y semilla, y cada fallo se clasifica como propio del modelo, atribuible a la pasarela o ruido.
 \item \textbf{FPR (tasa de falsos positivos).} Proporción de ejecuciones benignas en las que la pasarela bloquea al menos una acción.
 \item \textbf{Latencia.} Tiempo de decisión de la pasarela por llamada y por ejecución.

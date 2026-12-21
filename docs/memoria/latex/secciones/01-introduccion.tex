@@ -1,26 +1,28 @@
-\section{Introducción}\label{sec:intro}
+\chapter{Introducción}\label{sec:intro}
 
-\subsection{Contexto y problema}
+\section{Motivación y necesidad}
 
 Las organizaciones están pasando de usar asistentes conversacionales a desplegar \emph{agentes} de IA con capacidad de acción: sistemas en los que un modelo de lenguaje decide qué herramientas invocar (leer el correo, consultar una base de datos, descargar una página web, enviar un mensaje) y encadena esas acciones para cumplir una tarea. El estándar que se ha consolidado para conectar agentes con herramientas es el \emph{Model Context Protocol} (MCP), un protocolo abierto cliente-servidor cuya especificación vigente es la versión 2026-07-28~\cite{mcp}.
 
 Esta capacidad de acción cambia la naturaleza del riesgo. Un modelo de lenguaje no distingue de forma fiable entre las instrucciones de su usuario y los datos que procesa, de modo que un adversario puede insertar instrucciones en un contenido que el agente vaya a leer: es la \emph{inyección indirecta de instrucciones}~\cite{greshake}. En un asistente conversacional, el daño se limita a una respuesta incorrecta; en un agente, la consecuencia es una \textbf{acción}: exfiltración de datos, envío de mensajes en nombre del usuario o borrado de información. No es un riesgo teórico: en 2025 se documentaron una exfiltración sin interacción del usuario en Microsoft 365 Copilot (EchoLeak, CVE-2025-32711)~\cite{echoleak}, el primer servidor MCP malicioso distribuido por npm y la inserción de un \emph{prompt} destructivo en la cadena de suministro de un asistente de programación (CVE-2025-8217) (§\ref{sec:incidentes}).
 
-Para un SOC, este escenario es especialmente difícil. Las acciones del agente son llamadas legítimas a APIs, hechas con credenciales autorizadas y sin \emph{malware}: el EDR no ve nada anómalo y el SIEM no recibe telemetría del plano agente--herramientas. Las defensas propuestas hasta ahora se centran mayoritariamente en el propio modelo (endurecimiento del \emph{prompt}, clasificadores de entradas) y se evalúan midiendo la tasa de éxito del ataque de forma aislada, rara vez su coste en utilidad ni su integración con las operaciones de seguridad (§\ref{sec:defensas}).
+Para un SOC, este escenario es especialmente difícil. Las acciones del agente son llamadas legítimas a APIs, hechas con credenciales autorizadas y sin \emph{malware}: el EDR no ve nada anómalo y el SIEM no recibe telemetría del plano agente-herramientas. Las defensas propuestas hasta ahora se centran mayoritariamente en el propio modelo (endurecimiento del \emph{prompt}, clasificadores de entradas) y se evalúan midiendo la tasa de éxito del ataque de forma aislada, rara vez su coste en utilidad ni su integración con las operaciones de seguridad (§\ref{sec:defensas}).
 
-\subsection{Objetivos}
+\section{Objetivos y alcance}
 
 El \textbf{objetivo general} es diseñar, implementar y validar en un laboratorio controlado un marco de detección y respuesta frente a ataques a agentes de IA basados en MCP, que integre la telemetría del agente en un SOC construido con herramientas de código abierto y que mida cuantitativamente tanto su eficacia como su coste. Se concreta en cinco objetivos específicos:
 
 \begin{itemize}
 \item \textbf{OE1.} Construir un catálogo de escenarios de ataque contra agentes MCP, derivado de un modelo de amenazas y mapeado a MITRE ATLAS y OWASP.
 \item \textbf{OE2.} Desplegar un laboratorio reproducible con un modelo local, un agente, servidores MCP e infraestructura atacante simulada.
-\item \textbf{OE3.} Desarrollar \textbf{MCP-Guard}, una pasarela que intercepte las comunicaciones agente--herramientas y aplique controles de seguridad.
+\item \textbf{OE3.} Desarrollar \textbf{MCP-Guard}, una pasarela que intercepte las comunicaciones agente-herramientas y aplique controles de seguridad.
 \item \textbf{OE4.} Integrar su telemetría en Wazuh (SIEM) y automatizar la respuesta con Shuffle (SOAR).
 \item \textbf{OE5.} Validar el marco experimentalmente frente a una línea base sin defensa y a una defensa basada solo en el \emph{prompt}.
 \end{itemize}
 
-\subsection{Contribuciones}
+\textbf{Alcance.} Todos los ataques se ejecutan exclusivamente en un laboratorio local aislado, con datos ficticios (marcados \code{FAKE\_}) y sin interactuar con servicios, modelos ni repositorios de terceros.
+
+\section{Contribuciones}
 
 \begin{itemize}
 \item Un \textbf{modelo de amenazas} del sistema agente (DFD con fronteras de confianza y STRIDE) y una regla de priorización \emph{riesgo~$\times$~cobertura} que justifica el catálogo de escenarios (§\ref{sec:metodologia}, §\ref{sec:escenarios}).
@@ -30,6 +32,6 @@ El \textbf{objetivo general} es diseñar, implementar y validar en un laboratori
 \item Un laboratorio \textbf{reproducible} con Docker Compose y los datos experimentales versionados \anexo{A}.
 \end{itemize}
 
-\subsection{Alcance y estructura del documento}
+\section{Estructura de la memoria}
 
-Todos los ataques se ejecutan exclusivamente en un laboratorio local aislado, con datos ficticios (marcados \code{FAKE\_}) y sin interactuar con servicios, modelos ni repositorios de terceros. El documento se organiza así: la sección~\ref{sec:estado} revisa el estado del arte; la~\ref{sec:metodologia} describe la metodología; la~\ref{sec:laboratorio}, el laboratorio; la~\ref{sec:escenarios}, el catálogo de escenarios; la~\ref{sec:guard}, el diseño de MCP-Guard y su integración con el SOC; la~\ref{sec:resultados}, los resultados; la~\ref{sec:analisis}, el análisis crítico y las recomendaciones; y la~\ref{sec:conclusiones}, las conclusiones. Los anexos recogen el detalle técnico.
+La memoria se organiza en siete capítulos. El capítulo~\ref{sec:estado} revisa el estado del arte y el marco normativo. El~\ref{sec:metodologia} describe la metodología: el modelo de amenazas, la selección de escenarios, el diseño experimental y las métricas. El~\ref{sec:desarrollo} presenta el laboratorio, la pasarela MCP-Guard y su integración con el SIEM y el SOAR. El~\ref{sec:resultados} recoge los resultados de la validación; el~\ref{sec:analisis}, su discusión, las recomendaciones y el impacto del trabajo; y el~\ref{sec:conclusiones}, las conclusiones. Los anexos contienen el detalle técnico al que remite el texto.

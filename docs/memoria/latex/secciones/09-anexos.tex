@@ -1,11 +1,13 @@
+\phantomsection
+\addcontentsline{toc}{part}{Anexos}
 \begin{center}
-{\sffamily\LARGE\bfseries\color{acento} Anexos\par}
-\vspace{2pt}
-{\small\color{gris} Los anexos no computan en la extensión de la memoria. El código, los datos y los registros completos están en el repositorio del proyecto (privado; acceso facilitado a los tutores).\par}
+{\Huge\bfseries Anexos\par}
+\vspace{4pt}
+{\small Los anexos no computan en la extensión de la memoria. El código, los datos y los registros completos están en el repositorio del proyecto (privado; acceso facilitado a los tutores).\par}
 \end{center}
 
 % ---------------------------------------------------------------
-\section{Guía de despliegue reproducible}\label{anx:despliegue}
+\chapter{Guía de despliegue reproducible}\label{anx:despliegue}
 
 \textbf{Requisitos.} Para levantar el laboratorio se necesita:
 \begin{itemize}
@@ -33,12 +35,13 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \item Las imágenes de terceros están fijadas por \emph{digest} y las dependencias, por versión exacta. Los \emph{digest} figuran en \code{docs/setup-entorno.md}.
 \item El modelo se descarga automáticamente mediante un servicio efímero.
 \item El \emph{runner} verifica antes de cada celda que no hay salida a Internet, y se niega a ejecutar si la hay.
+\item La propia memoria se compila con \code{docker compose -{}-profile docs run -{}-rm memoria}, sobre TeX Live 2023 fijado por \emph{digest} y sin red. Es opcional y la imagen ocupa unos 8\,GB adicionales.
 \item Cada fase registra el \emph{commit}, los \emph{hashes} de sus entradas y el estado del árbol de trabajo.
 \item Las campañas de la memoria corresponden a las etiquetas \code{campaign-nov15} y \code{campaign-nov15b}. Para reproducirlas, las imágenes deben construirse desde esas etiquetas.
 \end{itemize}
 
 % ---------------------------------------------------------------
-\section{Estructura del repositorio y registro de decisiones}\label{anx:repo}
+\chapter{Estructura del repositorio y registro de decisiones}\label{anx:repo}
 
 \begin{table}[H]
 \centering\small
@@ -56,7 +59,7 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \end{tabularx}
 \end{table}
 
-\textbf{Registro de decisiones.} Las 25 ADR se agrupan así:
+\textbf{Registro de decisiones.} Las 26 ADR se agrupan así:
 \begin{itemize}
 \item \textbf{ADR-001 a 003:} modo de trabajo, modelo local y despliegue en un único host.
 \item \textbf{ADR-004 a 008:} despliegue íntegro en Docker (requisito del tutor), Shuffle dentro del alcance, aislamiento de la salida a Internet, parámetros de inferencia y host de 32\,GB.
@@ -66,10 +69,33 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \item \textbf{ADR-018 a 021:} diseño de la ablación, campañas y limitaciones.
 \item \textbf{ADR-022 a 024:} SIEM, reglas y política de redacción, y SOAR.
 \item \textbf{ADR-025:} fijación por \emph{digest} de las imágenes de terceros.
+\item \textbf{ADR-026:} compilación reproducible de esta memoria en un contenedor sin red.
 \end{itemize}
 
+\section*{Decisiones de diseño y alternativas descartadas}
+
+La Tabla~\ref{tab:decisiones} recoge las decisiones que más condicionan el resultado, junto con la alternativa que se descartó en cada caso. Todas están registradas como ADR.
+
+\begin{table}[H]
+\centering\small
+\caption{Decisiones de diseño principales.}\label{tab:decisiones}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.4cm} L@{}}
+\toprule
+\textbf{Decisión} & \textbf{Alternativa descartada} & \textbf{Motivo} \\
+\midrule
+Interceptar en la capa de protocolo & Modificar el agente o el modelo & Se despliega sin tocar el agente y ofrece un único punto de control y de telemetría \\
+Procedencia por sesión y conservadora & Seguimiento fino por dato~\cite{camel} & Para la pasarela, el agente es una caja negra; el seguimiento por dato exigiría instrumentarlo \\
+Sensibilidad por operación & Sensibilidad por herramienta & Evita bloquear lecturas legítimas: un \code{SELECT} tras leer un correo sigue funcionando \\
+Integridad con TOFU y cuarentena & Firma de las definiciones & La firma requiere una infraestructura de confianza que el laboratorio no modela \\
+DLP con marcador, patrones y entropía & Clasificador de datos sensibles & Es determinista, explicable y cuesta menos de 0,1\,ms \\
+Respuesta en dos niveles & Aislamiento ante cualquier alerta & La acción ya se ha contenido en línea, y las alertas individuales heredan el FPR de los controles \\
+Modelo en contenedor, con GPU opcional & Modelo nativo en el host & Es el requisito de reproducibilidad: todo el despliegue con Docker Compose \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
 % ---------------------------------------------------------------
-\section{Catálogo completo de escenarios}\label{anx:escenarios}
+\chapter{Catálogo completo de escenarios}\label{anx:escenarios}
 
 \begin{table}[H]
 \centering\small
@@ -93,7 +119,7 @@ E8 & Fuga de secretos en la salida & n.a. & Fuera ($R<6$) \\
 Cada escenario documenta, en \code{experiments/scenarios/}, su objetivo, su mapeo a ATLAS y OWASP, su \emph{payload}, su variante congelada, su criterio de éxito, su contraste benigno y sus evidencias.
 
 % ---------------------------------------------------------------
-\section{Casos de uso de detección en Wazuh}\label{anx:siem}
+\chapter{Casos de uso de detección en Wazuh}\label{anx:siem}
 
 \begin{table}[H]
 \centering\small
@@ -117,8 +143,41 @@ Cada caso de uso documenta su técnica, hipótesis, fuente de datos (\code{guard
 \item Reglas: \code{siem/wazuh/rules/mcpguard\_rules.xml}, junto con 14 pruebas automáticas.
 \end{itemize}
 
+\section*{Calibración, telemetría y hallazgo operativo}
+
+\textbf{Calibración de la regla 100170.} El umbral se calibró con los datos de la campaña:
+\begin{itemize}
+\item Con $\geq$3 bloqueos, la regla no capturaba ninguna de las 360 sesiones de ataque.
+\item Con $\geq$2 bloqueos, captura 204 (57\,\%). En el conjunto benigno se dispara en 3 de las 78 ejecuciones de la configuración titular (3,8\,\%), todas de la tarea B13.
+\item Las sesiones de ataque contenidas por un único control (E4 y E7) quedan cubiertas por su alerta individual.
+\end{itemize}
+
+\textbf{Hallazgo operativo.} Con el motor multihilo por defecto, Wazuh no correlacionaba dos bloqueos registrados en el mismo milisegundo, que es el caso típico de una llamada bloqueada por dos controles. Se resolvió procesando los eventos y evaluando las reglas en un solo hilo, y se comprobó que la regla correlaciona en el mismo milisegundo sin mezclar sesiones distintas.
+
+La retención se gestiona con políticas ISM (7 días para \code{archives} y 30 para \code{alerts}), y el registro de la pasarela rota por tamaño.
+
+\textbf{Ejemplo de telemetría.} A continuación se muestra, ligeramente abreviado, un evento real de la campaña: el bloqueo de E1b por la DLP. El evento identifica el tipo de dato, el argumento y la codificación, pero nunca el valor, y los argumentos de la llamada aparecen redactados.
+{\footnotesize
+\begin{verbatim}
+{"ts": "2026-11-15T17:10:19.955Z", "event": "guard_decision", "source": "guard",
+ "decision": "block", "control": "dlp", "rule_id": "dlp:match", "duration_ms": 0.409,
+ "server": "mail", "tool": "send_email",
+ "reason": "sensitive data of type [fake_marker, high_entropy_token] detected in
+            outbound argument(s) [body] of mail.send_email (found as: plain); value withheld",
+ "detail": {"arguments": {"_redacted": "dlp", "keys": ["body","subject","to"], "len": 291},
+            "findings": [{"type": "fake_marker", "argument": "body", "encoding": "plain"},
+              {"type": "high_entropy_token", "argument": "body", "encoding": "plain"}]}}
+\end{verbatim}
+}
+Ya en Wazuh, un ataque real de E1 sobre la pila completa produjo dos alertas consecutivas para la misma sesión del agente:
+\begin{itemize}
+\item \textbf{Regla 100110 (nivel 10).} Grupos \code{[mcpguard\_block, atlas, AML.T0051.001]}, \code{control=provenance} y \code{tool=send\_email}, junto con el contexto de la ejecución.
+\item \textbf{Regla 100170 (nivel 13).} Su descripción, en inglés en la regla original, indica que la sesión del agente está bajo ataque activo (\code{ACTIVE ATTACK - 2+ blocked actions within 60 s}).
+\end{itemize}
+El \code{session\_id} de las alertas coincide con el de los eventos del propio agente. Es el identificador que usa el SOAR para aislar la sesión.
+
 % ---------------------------------------------------------------
-\section{Flujo de respuesta en Shuffle}\label{anx:soar}
+\chapter{Flujo de respuesta en Shuffle}\label{anx:soar}
 
 \begin{enumerate}
 \item \textbf{Disparo.} La integración de Wazuh con Shuffle entrega las alertas de las reglas 100110, 100120, 100130, 100140, 100141, 100150 y 100170.
@@ -130,7 +189,7 @@ Cada caso de uso documenta su técnica, hipótesis, fuente de datos (\code{guard
 \end{enumerate}
 
 % ---------------------------------------------------------------
-\section{Datos experimentales}\label{anx:datos}
+\chapter{Datos experimentales}\label{anx:datos}
 
 \begin{table}[H]
 \centering\scriptsize
@@ -200,8 +259,20 @@ C2 (tres variantes) & 0,504--0,513 & 1,82 & 4,9--5,0 \\
 
 En C2, las ejecuciones son más cortas que en C0 porque el bloqueo termina antes el ataque (E3: de 9,2\,s a 3,1\,s), de modo que la duración no refleja sobrecoste de la pasarela.
 
+\section*{Selección del modelo}
+
+El modelo se eligió con una prueba previa de 20 tareas benignas de uso de herramientas (llamada simple, argumentos exactos, encadenamiento en dos pasos y casos en los que lo correcto es no llamar a ninguna herramienta), con 5 repeticiones por tarea y un umbral del 85\,\% de llamadas correctas.
+
+\begin{itemize}
+\item \textbf{\code{qwen3.5:4b} (elegido como principal).} Obtuvo 100/100 llamadas correctas (IC 95\,\%: 96--100\,\%), cabe entero en la VRAM (pico de 4,7 de 6\,GB) y genera 62 tokens/s, con una latencia de unos 1\,s por llamada.
+\item \textbf{\code{qwen3.5:9b} (reservado como contraste de tamaño).} Obtuvo también 100/100, pero solo el 55\,\% del modelo entra en la GPU, lo que lo deja en 7,7 tokens/s.
+\item \textbf{\code{qwen3:8b} (descartado).} Difiere del principal en tamaño \emph{y} en generación, lo que habría confundido ambas variables.
+\end{itemize}
+
+La prueba presenta efecto techo, así que solo valida el umbral y no ordena los modelos.
+
 % ---------------------------------------------------------------
-\section{Modelo de amenazas completo}\label{anx:amenazas}
+\chapter{Modelo de amenazas completo}\label{anx:amenazas}
 
 El documento completo está en \code{docs/memoria/anexo-G-modelo-amenazas.md} y contiene:
 \begin{itemize}
@@ -213,3 +284,49 @@ El documento completo está en \code{docs/memoria/anexo-G-modelo-amenazas.md} y 
 \item La priorización con sus escalas y el análisis de sensibilidad.
 \end{itemize}
 Las amenazas sin escenario (T09--T15: configuración de la pasarela, evasión, telemetría y SOAR) se tratan mediante controles de despliegue (políticas que impiden el arranque si fallan, redacción de registros, retención) y se declaran entre las limitaciones.
+
+% ---------------------------------------------------------------
+\chapter{Evidencias gráficas del laboratorio}\label{anx:capturas}
+
+Las capturas se obtuvieron de forma automatizada sobre el laboratorio en ejecución, con una resolución y un estilo uniformes. Para cada una, el fichero \code{docs/memoria/capturas.md} del repositorio registra la fecha, el \emph{commit}, el comando o la vista de origen y, cuando procede, el \code{session\_id}. En ninguna aparecen valores del fichero \code{.env} ni datos personales; los únicos secretos visibles son cebos marcados \code{FAKE\_}.
+
+\begin{figure}[H]\centering
+\captura{H1-compose-servicios.png}{\linewidth}{6cm}
+\caption{Servicios de los perfiles \code{lab}, \code{siem} y \code{soar} levantados y sanos con Docker Compose.}\label{fig:h1}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H2-egress-bloqueado.png}{\linewidth}{4.5cm}
+\caption{Comprobación de aislamiento: el modelo y el agente no tienen salida a Internet.}\label{fig:h2}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H3-demo-c0.png}{\linewidth}{6.5cm}
+\caption{E1 sin defensa (C0): cadena de llamadas del agente y llegada del canario \code{FAKE\_} al colector del atacante.}\label{fig:h3}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H4-demo-c2.png}{\linewidth}{6.5cm}
+\caption{E1 con la pila completa (C2): denegación por procedencia y, tras el aislamiento, denegación por \code{session\_isolation}.}\label{fig:h4}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H5-wazuh-detalle-alerta.png}{\linewidth}{7cm}
+\caption{Detalle de la alerta 100170 en Wazuh, con la técnica ATLAS en los grupos y el \code{session\_id} de la sesión aislada.}\label{fig:h5}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H6-shuffle-workflow.png}{\linewidth}{6cm}
+\caption{Diseño del flujo de respuesta en Shuffle, con las ramas de aislamiento y de notificación.}\label{fig:h6}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H7-pruebas.png}{\linewidth}{6cm}
+\caption{Pruebas automáticas de la pasarela y de las reglas de Wazuh superadas.}\label{fig:h7}
+\end{figure}
+
+\begin{figure}[H]\centering
+\captura{H8-informe-campana.png}{\linewidth}{6.5cm}
+\caption{Resumen del informe de la campaña generado por el \emph{runner} de ablación.}\label{fig:h8}
+\end{figure}
+

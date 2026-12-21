@@ -1,6 +1,6 @@
-\section{Estado del arte y marco de amenazas}\label{sec:estado}
+\chapter{Estado del arte y marco de amenazas}\label{sec:estado}
 
-\subsection{Agentes de IA y Model Context Protocol}
+\section{Agentes de IA y Model Context Protocol}
 
 Un agente de IA ejecuta un bucle en el que el modelo recibe la tarea y la lista de herramientas disponibles, decide qué herramienta invocar y con qué argumentos, recibe el resultado en su contexto y repite hasta completar la tarea. MCP estandariza la conexión entre ese agente y las herramientas mediante una arquitectura cliente-servidor sobre JSON-RPC 2.0: la aplicación anfitriona mantiene un cliente por servidor, y cada servidor expone \emph{herramientas} (acciones), \emph{recursos} (datos) y \emph{prompts}~\cite{mcp}. El cliente descubre las herramientas con \code{tools/list}, que devuelve para cada una un nombre, una descripción en lenguaje natural y un esquema JSON de argumentos, y las ejecuta con \code{tools/call}.
 
@@ -12,7 +12,7 @@ Desde el punto de vista de la seguridad, cuatro propiedades del diseño son rele
 \item \textbf{El protocolo protege el transporte y la autorización, no la semántica}: las revisiones recientes de la especificación endurecen OAuth, pero ninguna capa del protocolo valida si una llamada concreta es coherente con la intención del usuario.
 \end{itemize}
 
-\subsection{Taxonomía de amenazas}
+\section{Taxonomía de amenazas}
 
 El trabajo se ancla en tres marcos de referencia:
 \begin{itemize}
@@ -23,7 +23,7 @@ El trabajo se ancla en tres marcos de referencia:
 
 En el caso específico de MCP, la literatura y la práctica han identificado cuatro clases de ataque: el \textbf{envenenamiento de herramientas} (\emph{tool poisoning}), con instrucciones ocultas en la descripción~\cite{invariant}; el \textbf{\emph{rug pull}}, en el que la definición de una herramienta cambia después de su aprobación; el \textbf{\emph{tool shadowing}}, en el que un servidor malicioso altera el uso de otro legítimo; y el \textbf{contrabando de datos} en parámetros de llamadas aparentemente inocuas.
 
-\subsection{Incidentes documentados}\label{sec:incidentes}
+\section{Incidentes documentados}\label{sec:incidentes}
 
 La Tabla~\ref{tab:incidentes} resume los incidentes que fundamentan la probabilidad asignada a cada amenaza en el modelo de amenazas (§\ref{sec:modelado}). Todos comparten una característica: \textbf{el vector es contenido, no código}, y la acción dañina la ejecuta el agente con permisos legítimos.
 
@@ -42,7 +42,7 @@ Amazon Q Developer (CVE-2025-8217) & 2025 & \emph{Prompt} destructivo insertado 
 \end{tabularx}
 \end{table}
 
-\subsection{Defensas existentes y brecha identificada}\label{sec:defensas}
+\section{Defensas existentes y brecha identificada}\label{sec:defensas}
 
 Las defensas propuestas se agrupan en cuatro familias:
 \begin{itemize}
@@ -78,6 +78,6 @@ Escáneres estáticos MCP & Sí & Limitada & Bajo & Limitada \\
 \end{tabularx}
 \end{table}
 
-\subsection{Marco normativo}
+\section{Marco normativo}\label{sec:normativo}
 
 El Reglamento (UE) 2024/1689 de Inteligencia Artificial~\cite{aiact} impone tres grupos de obligaciones a los sistemas de alto riesgo que son relevantes aquí: el registro automático de eventos (art.~12), la supervisión humana efectiva (art.~14) y la exactitud, solidez y ciberseguridad (art.~15). Este último exige resiliencia frente a intentos de terceros de alterar el uso o el comportamiento del sistema explotando sus vulnerabilidades, lo que incluye entradas diseñadas para inducir errores. La telemetría de MCP-Guard, la correlación en el SIEM y el aislamiento de sesiones con revisión humana contribuyen directamente a esas tres obligaciones cuando un agente se emplea en un caso de uso de alto riesgo.
