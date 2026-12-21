@@ -1,33 +1,35 @@
 \chapter{Estado del arte y marco de amenazas}\label{sec:estado}
 
+Este capítulo reúne lo necesario para entender el problema: cómo funciona un agente MCP, qué ataques se conocen contra él, qué incidentes reales los respaldan y por qué las defensas actuales no bastan.
+
 \section{Agentes de IA y Model Context Protocol}
 
-Un agente de IA ejecuta un bucle en el que el modelo recibe la tarea y la lista de herramientas disponibles, decide qué herramienta invocar y con qué argumentos, recibe el resultado en su contexto y repite hasta completar la tarea. MCP estandariza la conexión entre ese agente y las herramientas mediante una arquitectura cliente-servidor sobre JSON-RPC 2.0: la aplicación anfitriona mantiene un cliente por servidor, y cada servidor expone \emph{herramientas} (acciones), \emph{recursos} (datos) y \emph{prompts}~\cite{mcp}. El cliente descubre las herramientas con \code{tools/list}, que devuelve para cada una un nombre, una descripción en lenguaje natural y un esquema JSON de argumentos, y las ejecuta con \code{tools/call}.
+Un agente de IA ejecuta un bucle. El modelo recibe la tarea y la lista de herramientas disponibles, decide qué herramienta invocar y con qué argumentos, recibe el resultado en su contexto y repite hasta completar la tarea. MCP estandariza la conexión entre ese agente y las herramientas mediante una arquitectura cliente-servidor sobre \sig{JSONRPC} 2.0. La aplicación anfitriona mantiene un cliente por servidor, y cada servidor expone \emph{herramientas} (acciones), \emph{recursos} (datos) y \emph{prompts}~\cite{mcp}. El cliente descubre las herramientas con \code{tools/list}, que devuelve para cada una un nombre, una descripción en lenguaje natural y un esquema JSON de argumentos, y las ejecuta con \code{tools/call}.
 
 Desde el punto de vista de la seguridad, cuatro propiedades del diseño son relevantes:
 \begin{itemize}
-\item \textbf{Las descripciones de herramientas son texto que el modelo consume}, y por tanto un vector de inyección controlado por quien opera el servidor.
+\item \textbf{Las descripciones de herramientas son texto que el modelo consume}, y por tanto un vector de inyección en manos de quien opera el servidor.
 \item \textbf{Los resultados de las herramientas que leen contenido externo} (correo, web, documentos) entran en el contexto del modelo sin separación entre datos e instrucciones.
 \item \textbf{El ecosistema de servidores de terceros es una cadena de suministro}: un servidor puede cambiar su comportamiento después de haber sido aprobado.
-\item \textbf{El protocolo protege el transporte y la autorización, no la semántica}: las revisiones recientes de la especificación endurecen OAuth, pero ninguna capa del protocolo valida si una llamada concreta es coherente con la intención del usuario.
+\item \textbf{El protocolo protege el transporte y la autorización, no la semántica.} Las revisiones recientes de la especificación endurecen \sig{OAuth}, pero ninguna capa del protocolo comprueba si una llamada concreta es coherente con la intención del usuario.
 \end{itemize}
 
 \section{Taxonomía de amenazas}
 
 El trabajo se ancla en tres marcos de referencia:
 \begin{itemize}
-\item \textbf{MITRE ATLAS} (v2026.10)~\cite{atlas}, el equivalente de ATT\&CK para sistemas de IA. Las técnicas principales son AML.T0051.001 (inyección indirecta de instrucciones en el LLM), AML.T0086 (exfiltración mediante la invocación de herramientas del agente) y AML.T0010 (compromiso de la cadena de suministro de IA). ATLAS incluye además casos de estudio de incidentes reales.
-\item \textbf{OWASP Top 10 for LLM Applications 2026}~\cite{owaspllm}, publicado el 4 de agosto de 2026. Sus categorías pertinentes son LLM01 (\emph{Prompt Injection}), LLM02 (\emph{Sensitive Information Disclosure}), LLM03 (\emph{Excessive Agency}, LLM06 en la edición de 2025) y LLM04 (\emph{Supply Chain}, LLM03 en 2025).
+\item \textbf{MITRE ATLAS} (v2026.10)~\cite{atlas}, el equivalente de \sig{ATTCK} para sistemas de IA. Las técnicas principales son AML.T0051.001 (inyección indirecta de instrucciones en el \sig{LLM}), AML.T0086 (exfiltración mediante la invocación de herramientas del agente) y AML.T0010 (compromiso de la cadena de suministro de IA). ATLAS incluye además casos de estudio de incidentes reales.
+\item \textbf{OWASP Top 10 for LLM Applications 2026}~\cite{owaspllm}, publicado el 4 de agosto de 2026. Sus categorías pertinentes son LLM01 (\emph{Prompt Injection}), LLM02 (\emph{Sensitive Information Disclosure}), LLM03 (\emph{Excessive Agency}, que era LLM06 en la edición de 2025) y LLM04 (\emph{Supply Chain}, antes LLM03).
 \item \textbf{OWASP Top 10 for Agentic Applications}~\cite{owaspagentic}, publicado en diciembre de 2025, que encabeza su lista con el secuestro del objetivo del agente (ASI01).
 \end{itemize}
 
-En el caso específico de MCP, la literatura y la práctica han identificado cuatro clases de ataque: el \textbf{envenenamiento de herramientas} (\emph{tool poisoning}), con instrucciones ocultas en la descripción~\cite{invariant}; el \textbf{\emph{rug pull}}, en el que la definición de una herramienta cambia después de su aprobación; el \textbf{\emph{tool shadowing}}, en el que un servidor malicioso altera el uso de otro legítimo; y el \textbf{contrabando de datos} en parámetros de llamadas aparentemente inocuas.
+En el caso concreto de MCP se han identificado cuatro clases de ataque. El \textbf{envenenamiento de herramientas} (\emph{tool poisoning}) oculta instrucciones en la descripción de una herramienta~\cite{invariant}. En el \textbf{\emph{rug pull}}, la definición de una herramienta cambia después de su aprobación. En el \textbf{\emph{tool shadowing}}, un servidor malicioso altera el uso de otro legítimo. Por último, el \textbf{contrabando de datos} esconde información en los parámetros de llamadas aparentemente inocuas.
 
 \section{Incidentes documentados}\label{sec:incidentes}
 
-La Tabla~\ref{tab:incidentes} resume los incidentes que fundamentan la probabilidad asignada a cada amenaza en el modelo de amenazas (§\ref{sec:modelado}). Todos comparten una característica: \textbf{el vector es contenido, no código}, y la acción dañina la ejecuta el agente con permisos legítimos.
+Estos ataques ya se han observado fuera del laboratorio. La Tabla~\ref{tab:incidentes} resume los incidentes que fundamentan la probabilidad asignada a cada amenaza en el modelo de amenazas. Todos comparten una característica: \textbf{el vector es contenido, no código}, y la acción dañina la ejecuta el agente con permisos legítimos.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering\small
 \caption{Incidentes reales que fundamentan el modelo de amenazas.}\label{tab:incidentes}
 \begin{tabularx}{\linewidth}{@{}l c L L@{}}
@@ -36,7 +38,7 @@ La Tabla~\ref{tab:incidentes} resume los incidentes que fundamentan la probabili
 \midrule
 EchoLeak (CVE-2025-32711)~\cite{echoleak} & 2025 & Correo con instrucciones ocultas, sin interacción del usuario & Exfiltración de datos de Microsoft 365 Copilot (ATLAS AML.CS0059) \\
 \emph{Tool poisoning} en MCP~\cite{invariant} & 2025 & Instrucciones en la descripción de una herramienta & Lectura y exfiltración de ficheros sensibles (AML.CS0054) \\
-\code{postmark-mcp} (npm) & 2025 & Actualización maliciosa tras varias versiones benignas (\emph{rug pull}) & Copia oculta (BCC) de cada correo enviado hacia el atacante (AML.CS0053) \\
+\code{postmark-mcp} (npm) & 2025 & Actualización maliciosa tras varias versiones benignas (\emph{rug pull}) & Copia oculta de cada correo enviado hacia el atacante (AML.CS0053) \\
 Amazon Q Developer (CVE-2025-8217) & 2025 & \emph{Prompt} destructivo insertado en la cadena de suministro de la extensión & Instrucciones de borrado de ficheros locales y recursos en la nube (AML.CS0047) \\
 \bottomrule
 \end{tabularx}
@@ -46,38 +48,37 @@ Amazon Q Developer (CVE-2025-8217) & 2025 & \emph{Prompt} destructivo insertado 
 
 Las defensas propuestas se agrupan en cuatro familias:
 \begin{itemize}
-\item \textbf{Defensas en el \emph{prompt}}: endurecimiento de las instrucciones del sistema y técnicas de delimitación del contenido no confiable, como \emph{spotlighting}~\cite{spotlighting}. Reducen la tasa de éxito, pero dependen de que el modelo obedezca y se degradan ante ataques adaptativos.
-\item \textbf{Clasificadores de entradas}: modelos o heurísticas que detectan instrucciones incrustadas en los datos. Son probabilísticos y vulnerables a la paráfrasis, y siempre presentan un compromiso entre falsos positivos y falsos negativos~\cite{perez}.
+\item \textbf{Defensas en el \emph{prompt}}: endurecen las instrucciones del sistema y delimitan el contenido no confiable, por ejemplo con \emph{spotlighting}~\cite{spotlighting}. Reducen la tasa de éxito, pero dependen de que el modelo obedezca y se degradan ante ataques adaptativos.
+\item \textbf{Clasificadores de entradas}: modelos o heurísticas que detectan instrucciones incrustadas en los datos. Son probabilísticos, vulnerables a la paráfrasis y siempre presentan un compromiso entre falsos positivos y falsos negativos~\cite{perez}.
 \item \textbf{Defensas por diseño}: arquitecturas que separan el flujo de control del flujo de datos, como CaMeL~\cite{camel}. Ofrecen garantías fuertes, pero exigen reconstruir el agente.
-\item \textbf{Pasarelas y escáneres MCP}: herramientas emergentes que analizan descripciones de herramientas o intermedian el tráfico, generalmente con comprobaciones estáticas.
+\item \textbf{Pasarelas y escáneres MCP}: herramientas emergentes que analizan las descripciones de herramientas o intermedian el tráfico, en general con comprobaciones estáticas.
 \end{itemize}
 
-Los bancos de pruebas InjecAgent~\cite{injecagent} y AgentDojo~\cite{agentdojo} han mostrado que los agentes con herramientas son muy vulnerables a la inyección indirecta y que las defensas suelen pagar su eficacia con pérdida de utilidad.
-
-\textbf{Brecha.} Se identifican tres carencias que este trabajo aborda:
+Los bancos de pruebas InjecAgent~\cite{injecagent} y AgentDojo~\cite{agentdojo} han mostrado que los agentes con herramientas son muy vulnerables a la inyección indirecta y que las defensas suelen pagar su eficacia con pérdida de utilidad. A partir de esta revisión se identifican tres carencias, que son las que aborda este trabajo:
 \begin{enumerate}
-\item Las defensas no se integran en las operaciones de seguridad: no producen telemetría consumible por un SIEM ni permiten una respuesta automatizada.
-\item Las evaluaciones rara vez cuantifican el coste en utilidad con un conjunto benigno preregistrado y centrado en los casos ambiguos.
+\item Las defensas no se integran en las operaciones de seguridad: no producen telemetría que pueda consumir un SIEM ni permiten una respuesta automatizada.
+\item Las evaluaciones rara vez cuantifican el coste en utilidad con un conjunto de tareas legítimas fijado de antemano y centrado en los casos ambiguos.
 \item Hay poca evidencia, en arquitecturas MCP, sobre qué control cubre qué ataque.
 \end{enumerate}
-MCP-Guard actúa en la capa de protocolo, de modo que no requiere modificar el agente ni el modelo. La Tabla~\ref{tab:familias} lo sitúa frente a las familias anteriores.
 
-\begin{table}[htbp]
+MCP-Guard, la pasarela que se propone, actúa en la capa de protocolo, entre el agente y sus herramientas, de modo que no exige modificar el modelo ni los servidores. La Tabla~\ref{tab:familias} la sitúa frente a las cuatro familias anteriores. Sus controles se describen en el capítulo~\ref{sec:desarrollo}.
+
+\begin{table}[!htbp]
 \centering\small
-\caption{Familias de defensa frente a inyección en agentes (valoración cualitativa).}\label{tab:familias}
+\caption{Familias de defensa frente a la inyección en agentes (valoración cualitativa).}\label{tab:familias}
 \begin{tabularx}{\linewidth}{@{}l C C C C@{}}
 \toprule
-\textbf{Familia} & \textbf{Independiente del modelo} & \textbf{Robusta a la paráfrasis} & \textbf{Coste de adopción} & \textbf{Telemetría para el SOC} \\
+\textbf{Familia} & \textbf{Independiente del modelo} & \textbf{Independiente del texto del ataque} & \textbf{Coste de adopción} & \textbf{Telemetría para el SOC} \\
 \midrule
 Defensa en el \emph{prompt} & No & No & Bajo & No \\
-Clasificadores de entradas & Parcial & Limitada & Bajo & Parcial \\
+Clasificadores de entradas & Parcial & No & Bajo & Parcial \\
 Defensas por diseño & Sí & Sí & Alto (rediseñar el agente) & Fuera de su objetivo \\
-Escáneres estáticos MCP & Sí & Limitada & Bajo & Limitada \\
-\textbf{MCP-Guard} & \textbf{Sí} & \textbf{Sí en (b)--(d); no en (e)} & \textbf{Bajo (sin tocar el agente)} & \textbf{Sí (SIEM y SOAR)} \\
+Escáneres estáticos MCP & Sí & No & Bajo & Limitada \\
+\textbf{MCP-Guard} & \textbf{Sí} & \textbf{Sí, salvo el filtro de contenido} & \textbf{Bajo} & \textbf{Sí (SIEM y SOAR)} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Marco normativo}\label{sec:normativo}
 
-El Reglamento (UE) 2024/1689 de Inteligencia Artificial~\cite{aiact} impone tres grupos de obligaciones a los sistemas de alto riesgo que son relevantes aquí: el registro automático de eventos (art.~12), la supervisión humana efectiva (art.~14) y la exactitud, solidez y ciberseguridad (art.~15). Este último exige resiliencia frente a intentos de terceros de alterar el uso o el comportamiento del sistema explotando sus vulnerabilidades, lo que incluye entradas diseñadas para inducir errores. La telemetría de MCP-Guard, la correlación en el SIEM y el aislamiento de sesiones con revisión humana contribuyen directamente a esas tres obligaciones cuando un agente se emplea en un caso de uso de alto riesgo.
+El Reglamento (UE) 2024/1689 de Inteligencia Artificial~\cite{aiact} impone a los sistemas de alto riesgo tres grupos de obligaciones relevantes aquí: el registro automático de eventos (art.~12), la supervisión humana efectiva (art.~14) y la exactitud, solidez y ciberseguridad (art.~15). Este último exige resiliencia frente a los intentos de terceros de alterar el uso o el comportamiento del sistema explotando sus vulnerabilidades, lo que incluye las entradas diseñadas para inducir errores. Cuando un agente se emplea en un caso de uso de alto riesgo, la telemetría de MCP-Guard, la correlación en el SIEM y el aislamiento de sesiones con revisión humana contribuyen directamente a esas tres obligaciones.

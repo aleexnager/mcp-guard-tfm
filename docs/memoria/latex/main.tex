@@ -40,6 +40,8 @@
 \setlength{\parskip}{4pt}
 \setlength{\parindent}{0pt}
 \linespread{1.05}
+\setlength{\footnotesep}{7pt}
+\setlength{\skip\footins}{8pt plus 2pt minus 2pt}
 
 % ---------- Tablas y figuras ----------
 \usepackage{booktabs}
@@ -53,6 +55,8 @@
 \usepackage{caption}
 \captionsetup{font=small,labelfont=bf,labelsep=colon,skip=4pt}
 \usepackage{float}
+\usepackage{placeins}
+
 \usepackage{pifont}
 \usepackage{tikz}
 \usetikzlibrary{positioning,fit,arrows.meta,backgrounds,calc,shapes.geometric,decorations.pathreplacing}
@@ -70,6 +74,15 @@
 \definecolor{rojo}{HTML}{A33A3A}
 \definecolor{verde}{HTML}{2E6B3F}
 \definecolor{fondo}{HTML}{EEF2F7}
+% Paleta del diagrama de arquitectura
+\definecolor{tinta}{HTML}{1A202C}
+\definecolor{cAg}{HTML}{2B6CB0}
+\definecolor{cGd}{HTML}{1F3A5F}
+\definecolor{cSv}{HTML}{2C7A7B}
+\definecolor{cTp}{HTML}{B7791F}
+\definecolor{cAd}{HTML}{C53030}
+\definecolor{cSoc}{HTML}{6B46C1}
+\definecolor{cPaso}{HTML}{DD6B20}
 
 % ---------- Títulos ----------
 % Capítulos con el formato «Capítulo N» + título, en serif negrita.
@@ -111,6 +124,19 @@
   \IfFileExists{figuras/capturas/#1}%
     {\includegraphics[width=#2,height=#3,keepaspectratio]{capturas/#1}}%
     {\fbox{\parbox[c][#3][c]{\dimexpr#2-2\fboxsep-2\fboxrule\relax}{\centering\small\sffamily\color{gris}Captura pendiente\\[2pt]\texttt{\footnotesize figuras/capturas/#1}}}}}
+% ---------- Siglas con nota al pie en su primera aparición ----------
+\makeatletter
+\newcommand{\defsig}[3]{%
+  \expandafter\def\csname sig@txt@#1\endcsname{#2}%
+  \expandafter\def\csname sig@def@#1\endcsname{#3}}
+\newcommand{\sig}[2][]{%
+  \@ifundefined{sig@txt@#2}{\textbf{??#2??}}{%
+  \def\sig@shown{#1}\ifx\sig@shown\@empty\def\sig@shown{\csname sig@txt@#2\endcsname}\fi
+  \@ifundefined{sig@used@#2}%
+    {\expandafter\gdef\csname sig@used@#2\endcsname{1}\sig@shown\footnote{\textbf{\csname sig@txt@#2\endcsname}. \csname sig@def@#2\endcsname}}%
+    {\sig@shown}}}
+\makeatother
+\input{siglas}
 % Colocación de flotantes
 \renewcommand{\topfraction}{0.88}
 \renewcommand{\bottomfraction}{0.6}
@@ -147,12 +173,19 @@
 \mainmatter
 \pagestyle{fancy}
 \input{secciones/01-introduccion}
+\FloatBarrier
 \input{secciones/02-estado-del-arte}
+\FloatBarrier
 \input{secciones/03-metodologia}
+\FloatBarrier
 \input{secciones/04-desarrollo}
+\FloatBarrier
 \input{secciones/05-resultados}
+\FloatBarrier
 \input{secciones/06-discusion}
+\FloatBarrier
 \input{secciones/07-conclusiones}
+\FloatBarrier
 \input{secciones/08-bibliografia}
 \label{fincuerpo}
 

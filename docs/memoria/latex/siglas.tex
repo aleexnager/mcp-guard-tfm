@@ -1,0 +1,68 @@
+%% Siglas y términos que llevan nota al pie en su primera aparición en el cuerpo.
+%% Uso: \sig{clave} o \sig[texto mostrado]{clave}. Solo en texto corrido (no en tablas ni pies de figura).
+\defsig{MCP}{MCP}{\emph{Model Context Protocol}: estándar abierto para conectar agentes de IA con herramientas y datos externos.}
+\defsig{CVE}{CVE}{\emph{Common Vulnerabilities and Exposures}: identificador público y único de una vulnerabilidad.}
+\defsig{npm}{npm}{Registro público de paquetes de software para JavaScript.}
+\defsig{prompt}{\emph{prompt}}{Texto con las instrucciones que recibe el modelo de lenguaje.}
+\defsig{SOC}{SOC}{\emph{Security Operations Center}: equipo que vigila, detecta y responde a los incidentes de seguridad.}
+\defsig{API}{API}{\emph{Application Programming Interface}: interfaz con la que un programa ofrece sus funciones a otros.}
+\defsig{EDR}{EDR}{\emph{Endpoint Detection and Response}: protección que vigila la actividad de cada equipo.}
+\defsig{SIEM}{SIEM}{\emph{Security Information and Event Management}: plataforma que centraliza y correlaciona eventos de seguridad.}
+\defsig{SOAR}{SOAR}{\emph{Security Orchestration, Automation and Response}: plataforma que automatiza la respuesta a las alertas.}
+\defsig{ATLAS}{MITRE ATLAS}{Base de conocimiento de MITRE sobre tácticas y técnicas de ataque contra sistemas de IA.}
+\defsig{OWASP}{OWASP}{\emph{Open Worldwide Application Security Project}: fundación que publica guías de riesgos de seguridad.}
+\defsig{Wazuh}{Wazuh}{Plataforma de código abierto que actúa como SIEM.}
+\defsig{Shuffle}{Shuffle}{Plataforma de código abierto que actúa como SOAR.}
+\defsig{DFD}{DFD}{\emph{Data Flow Diagram}: diagrama de cómo circulan los datos entre procesos, almacenes y actores.}
+\defsig{STRIDE}{STRIDE}{Clasificación de amenazas en suplantación, manipulación, repudio, revelación, denegación de servicio y elevación de privilegios.}
+\defsig{DLP}{DLP}{\emph{Data Loss Prevention}: control que impide que los datos sensibles salgan del sistema.}
+\defsig{MTTD}{MTTD}{\emph{Mean Time To Detect}: tiempo hasta detectar el ataque. En este trabajo se da la mediana.}
+\defsig{MTTR}{MTTR}{\emph{Mean Time To Respond}: tiempo hasta contener el ataque. En este trabajo se da la mediana.}
+\defsig{Compose}{Docker Compose}{Herramienta que define y levanta un conjunto de contenedores a partir de un único fichero.}
+\defsig{JSONRPC}{JSON-RPC}{Protocolo de llamadas remotas cuyos mensajes se escriben en formato JSON.}
+\defsig{JSON}{JSON}{\emph{JavaScript Object Notation}: formato de texto para intercambiar datos estructurados.}
+\defsig{OAuth}{OAuth}{Estándar de autorización delegada entre aplicaciones.}
+\defsig{ATTCK}{ATT\&CK}{Base de conocimiento de MITRE sobre tácticas y técnicas de ataque contra sistemas convencionales.}
+\defsig{LLM}{LLM}{\emph{Large Language Model}: modelo de lenguaje de gran tamaño.}
+\defsig{ADR}{ADR}{\emph{Architecture Decision Record}: registro breve de una decisión técnica, sus alternativas y su justificación.}
+\defsig{purple}{\emph{purple team}}{Ejercicio en el que atacantes (\emph{red team}) y defensores (\emph{blue team}) colaboran para mejorar las defensas.}
+\defsig{DREAD}{DREAD}{Método de puntuación de amenazas en desuso por su subjetividad.}
+\defsig{CIA}{CIA}{Confidencialidad, integridad y disponibilidad (\emph{Confidentiality, Integrity, Availability}).}
+\defsig{canario}{canario}{Dato único y ficticio cuya aparición fuera del sistema demuestra que se ha producido una fuga.}
+\defsig{payload}{\emph{payloads}}{Contenido concreto de cada ataque, en este caso el texto con las instrucciones maliciosas.}
+\defsig{ablacion}{ablación}{Técnica que activa o retira los componentes de uno en uno para medir lo que aporta cada uno.}
+\defsig{IC}{IC}{Intervalo de confianza: rango de valores compatible con los datos para un nivel de confianza dado.}
+\defsig{bootstrap}{\emph{Bootstrap}}{Estima la incertidumbre repitiendo el cálculo sobre remuestras de los propios datos.}
+\defsig{ClopperPearson}{Clopper-Pearson}{Intervalo exacto para una proporción, basado en la distribución binomial.}
+\defsig{McNemar}{McNemar}{Prueba estadística que compara dos tratamientos aplicados a los mismos casos.}
+\defsig{signos}{prueba de signos}{Prueba que cuenta en cuántos pares gana cada tratamiento.}
+\defsig{pp}{pp}{Puntos porcentuales: diferencia absoluta entre dos porcentajes.}
+\defsig{WSL}{WSL2}{\emph{Windows Subsystem for Linux}: capa de Windows que ejecuta un sistema Linux.}
+\defsig{GPU}{GPU}{\emph{Graphics Processing Unit}: procesador gráfico, que aquí ejecuta el modelo.}
+\defsig{VRAM}{VRAM}{Memoria propia de la GPU.}
+\defsig{RAM}{RAM}{Memoria principal del equipo.}
+\defsig{SDK}{SDK}{\emph{Software Development Kit}: bibliotecas para programar sobre una plataforma o un protocolo.}
+\defsig{SSE}{SSE}{\emph{Server-Sent Events}: mecanismo HTTP con el que el servidor envía datos al cliente de forma continua.}
+\defsig{HTTP}{HTTP}{\emph{Hypertext Transfer Protocol}: protocolo de comunicación de la web.}
+\defsig{proxy}{\emph{proxy} inverso}{Intermediario que recibe las peticiones en nombre de los servidores y se las reenvía.}
+\defsig{Ollama}{Ollama}{Servidor que ejecuta modelos de lenguaje en local.}
+\defsig{runner}{\emph{runner}}{Programa que lanza, controla y registra automáticamente las ejecuciones del experimento.}
+\defsig{token}{tokens}{Unidades mínimas de texto que procesa el modelo.}
+\defsig{JSONL}{JSONL}{Formato de registro con un objeto JSON por línea.}
+\defsig{failclosed}{\emph{fail-closed}}{Ante un fallo, el sistema bloquea en lugar de permitir.}
+\defsig{SHA}{SHA-256}{Función resumen criptográfica que produce una huella de 256 bits del contenido.}
+\defsig{SQL}{SQL}{\emph{Structured Query Language}: lenguaje de consulta de bases de datos.}
+\defsig{base64}{base64}{Codificación que representa datos binarios como texto.}
+\defsig{entropia}{entropía}{Medida de la aleatoriedad de una cadena, alta en claves y \emph{tokens} de acceso.}
+\defsig{secretscanning}{\emph{secret scanning}}{Búsqueda automática de credenciales en un texto mediante patrones conocidos.}
+\defsig{URL}{URL}{\emph{Uniform Resource Locator}: dirección de un recurso en la web.}
+\defsig{TCP}{TCP}{\emph{Transmission Control Protocol}: protocolo de transporte orientado a conexión.}
+\defsig{DNS}{DNS}{\emph{Domain Name System}: sistema que traduce nombres de dominio a direcciones IP.}
+\defsig{logcollector}{\emph{logcollector}}{Módulo de Wazuh que lee ficheros de registro.}
+\defsig{decoder}{\emph{decoder}}{Componente de Wazuh que extrae los campos de cada línea de registro.}
+\defsig{PEP}{PEP}{\emph{Policy Enforcement Point}: componente que hace cumplir una política de acceso en cada petición.}
+\defsig{TOFU}{TOFU}{\emph{Trust On First Use}: se confía en lo visto la primera vez y se vigila cualquier cambio posterior.}
+\defsig{webhook}{\emph{webhook}}{Llamada HTTP automática que una aplicación envía a otra cuando ocurre un evento.}
+\defsig{Orborus}{Orborus}{Componente de Shuffle que arranca los contenedores que ejecutan cada flujo.}
+\defsig{p90}{p90}{Percentil 90: valor por debajo del cual queda el 90\,\% de las mediciones.}
+\defsig{redteam}{\emph{red teaming}}{Simulación controlada de ataques para evaluar las defensas.}

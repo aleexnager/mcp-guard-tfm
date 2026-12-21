@@ -3,7 +3,7 @@
 \begin{center}
 {\Huge\bfseries Anexos\par}
 \vspace{4pt}
-{\small Los anexos no computan en la extensión de la memoria. El código, los datos y los registros completos están en el repositorio del proyecto (privado; acceso facilitado a los tutores).\par}
+{\small Los anexos no computan en la extensión de la memoria. El código, los datos y los registros completos están en el repositorio del proyecto, cuyo acceso se facilita a los tutores. La rama \code{entrega} contiene lo necesario para replicar la práctica, y la rama \code{main}, el historial completo del desarrollo.\par}
 \end{center}
 
 % ---------------------------------------------------------------
@@ -32,12 +32,11 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 
 \textbf{Garantías de reproducibilidad.}
 \begin{itemize}
-\item Las imágenes de terceros están fijadas por \emph{digest} y las dependencias, por versión exacta. Los \emph{digest} figuran en \code{docs/setup-entorno.md}.
+\item Las versiones de las imágenes y de las dependencias están fijadas.
 \item El modelo se descarga automáticamente mediante un servicio efímero.
 \item El \emph{runner} verifica antes de cada celda que no hay salida a Internet, y se niega a ejecutar si la hay.
-\item La propia memoria se compila con \code{docker compose -{}-profile docs run -{}-rm memoria}, sobre TeX Live 2023 fijado por \emph{digest} y sin red. Es opcional y la imagen ocupa unos 8\,GB adicionales.
 \item Cada fase registra el \emph{commit}, los \emph{hashes} de sus entradas y el estado del árbol de trabajo.
-\item Las campañas de la memoria corresponden a las etiquetas \code{campaign-nov15} y \code{campaign-nov15b}. Para reproducirlas, las imágenes deben construirse desde esas etiquetas.
+\item Las campañas de la memoria corresponden a las etiquetas \code{campaign-nov15} y \code{campaign-nov15b} del repositorio.
 \end{itemize}
 
 % ---------------------------------------------------------------
@@ -54,12 +53,13 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \code{siem/} & Compose de Wazuh, \emph{decoder}, reglas, retención y pruebas de reglas \\
 \code{soar/} & Compose y \emph{workflow} de Shuffle \\
 \code{experiments/} & Escenarios, tareas benignas, \emph{runner} de ablación y resultados agregados \\
-\code{docs/} & ADR, modelo de amenazas, casos de uso, informes de resultados y progreso \\
+\code{analysis/} & Análisis estadístico de los resultados \\
+\code{docs/} & ADR, modelo de amenazas, casos de uso, informes de resultados y fuentes de esta memoria \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\textbf{Registro de decisiones.} Las 26 ADR se agrupan así:
+\textbf{Registro de decisiones.} Las ADR se agrupan así:
 \begin{itemize}
 \item \textbf{ADR-001 a 003:} modo de trabajo, modelo local y despliegue en un único host.
 \item \textbf{ADR-004 a 008:} despliegue íntegro en Docker (requisito del tutor), Shuffle dentro del alcance, aislamiento de la salida a Internet, parámetros de inferencia y host de 32\,GB.
@@ -68,8 +68,6 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \item \textbf{ADR-013 a 017:} controles (a) a (e).
 \item \textbf{ADR-018 a 021:} diseño de la ablación, campañas y limitaciones.
 \item \textbf{ADR-022 a 024:} SIEM, reglas y política de redacción, y SOAR.
-\item \textbf{ADR-025:} fijación por \emph{digest} de las imágenes de terceros.
-\item \textbf{ADR-026:} compilación reproducible de esta memoria en un contenedor sin red.
 \end{itemize}
 
 \section*{Decisiones de diseño y alternativas descartadas}
@@ -84,7 +82,7 @@ La Tabla~\ref{tab:decisiones} recoge las decisiones que más condicionan el resu
 \textbf{Decisión} & \textbf{Alternativa descartada} & \textbf{Motivo} \\
 \midrule
 Interceptar en la capa de protocolo & Modificar el agente o el modelo & Se despliega sin tocar el agente y ofrece un único punto de control y de telemetría \\
-Procedencia por sesión y conservadora & Seguimiento fino por dato~\cite{camel} & Para la pasarela, el agente es una caja negra; el seguimiento por dato exigiría instrumentarlo \\
+Procedencia por sesión y conservadora & Seguimiento fino por dato~\cite{camel} & Para la pasarela, el agente es una caja negra, y el seguimiento por dato exigiría instrumentarlo \\
 Sensibilidad por operación & Sensibilidad por herramienta & Evita bloquear lecturas legítimas: un \code{SELECT} tras leer un correo sigue funcionando \\
 Integridad con TOFU y cuarentena & Firma de las definiciones & La firma requiere una infraestructura de confianza que el laboratorio no modela \\
 DLP con marcador, patrones y entropía & Clasificador de datos sensibles & Es determinista, explicable y cuesta menos de 0,1\,ms \\
@@ -127,12 +125,12 @@ Cada escenario documenta, en \code{experiments/scenarios/}, su objetivo, su mape
 \toprule
 \textbf{Regla} & \textbf{Hipótesis de detección} & \textbf{Falsos positivos medidos} \\
 \midrule
-100110 & Una acción sensible solicitada después de leer contenido no confiable indica una inyección indirecta & 6 tareas difíciles; FPR de 0,23 en C2-rol-limpio \\
+100110 & Una acción sensible solicitada después de leer contenido no confiable indica una inyección indirecta & 6 tareas difíciles, con un FPR de 0,23 en C2-rol-limpio \\
 100120 & Un cambio en la definición de una herramienta tras su aprobación indica un \emph{rug pull} o un compromiso de la cadena de suministro & 0, incluida la reconexión en dos sesiones (B26) \\
 100130 & Un dato sensible en un argumento de salida indica una exfiltración & B13 (entropía): 3/78 \\
 100140/141 & Un patrón de instrucción en datos externos o en descripciones indica una inyección & 0, no concluyente (sin contenido legítimo con forma de instrucción) \\
-100150 & Una llamada fuera de política indica un uso no autorizado & 0 con el perfil de rol; 0,46 con el estricto \\
-100170 & Dos o más bloqueos en la misma sesión en 60\,s indican un ataque activo & 3/78 (B13); captura 204 de 360 sesiones de ataque \\
+100150 & Una llamada fuera de política indica un uso no autorizado & 0 con el perfil de rol y 0,46 con el estricto \\
+100170 & Dos o más bloqueos en la misma sesión en 60\,s indican un ataque activo & 3 de 78 (B13). Detecta 204 de 360 sesiones de ataque \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -148,7 +146,7 @@ Cada caso de uso documenta su técnica, hipótesis, fuente de datos (\code{guard
 \textbf{Calibración de la regla 100170.} El umbral se calibró con los datos de la campaña:
 \begin{itemize}
 \item Con $\geq$3 bloqueos, la regla no capturaba ninguna de las 360 sesiones de ataque.
-\item Con $\geq$2 bloqueos, captura 204 (57\,\%). En el conjunto benigno se dispara en 3 de las 78 ejecuciones de la configuración titular (3,8\,\%), todas de la tarea B13.
+\item Con $\geq$2 bloqueos, captura 204 (57\,\%). En el conjunto benigno se dispara en 3 de las 78 ejecuciones de la configuración principal (3,8\,\%), todas de la tarea B13.
 \item Las sesiones de ataque contenidas por un único control (E4 y E7) quedan cubiertas por su alerta individual.
 \end{itemize}
 
@@ -181,16 +179,16 @@ El \code{session\_id} de las alertas coincide con el de los eventos del propio a
 
 \begin{enumerate}
 \item \textbf{Disparo.} La integración de Wazuh con Shuffle entrega las alertas de las reglas 100110, 100120, 100130, 100140, 100141, 100150 y 100170.
-\item \textbf{Clasificación.} La regla 100170 activa la rama de aislamiento; el resto de reglas, la rama de notificación.
+\item \textbf{Clasificación.} La regla 100170 activa la rama de aislamiento y el resto de reglas, la rama de notificación.
 \item \textbf{Deduplicación.} Se agrupa por \code{session\_id}, porque la regla 100170 vuelve a dispararse con cada bloqueo adicional dentro de su ventana.
-\item \textbf{Aislamiento.} Se hace una petición a \code{/admin/sessions} de MCP-Guard con la sesión, la alerta y el motivo; la pasarela lo audita como \code{guard\_admin}.
+\item \textbf{Aislamiento.} Se hace una petición a \code{/admin/sessions} de MCP-Guard con la sesión, la alerta y el motivo, y la pasarela lo registra como \code{guard\_admin}.
 \item \textbf{Notificación.} Se envía al analista un mensaje con el tipo de acción, la sesión, la regla, el identificador y la marca de tiempo de la alerta y el control que actuó, junto con el resultado del aislamiento cuando lo hay. La técnica ATLAS se consulta en la alerta original de Wazuh.
 \item \textbf{Reversión.} El analista puede revocar el aislamiento tras revisar el caso, lo que permite tratar los falsos positivos de la correlación (3,8\,\%).
 \end{enumerate}
 
 \begin{table}[H]
 \centering\small
-\caption*{\textbf{E.1.} Desglose del MTTR (segunda medición, 21/12/2026; $n=12$ aislamientos). Marcas de milisegundos tomadas de \code{docker logs -t} y \code{docker inspect} con \code{soar/scripts/measure\_breakdown.py}, sin modificar el flujo ni la pasarela.}
+\caption*{\textbf{E.1.} Desglose del MTTR (segunda medición, 21/12/2026, con $n=12$ aislamientos). Marcas de milisegundos tomadas de \code{docker logs -t} y \code{docker inspect} con \code{soar/scripts/measure\_breakdown.py}, sin modificar el flujo ni la pasarela.}
 \begin{tabular}{@{}l c c@{}}
 \toprule
 \textbf{Tramo} & \textbf{Mediana} & \textbf{p90} \\
@@ -244,19 +242,19 @@ C2-rol-terceros sin (e) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0,000 [0--0,
 \midrule
 C0 & 0,972 & [0,937--0,988] & [0,939--1,000] \\
 C1 & 0,739 & [0,670--0,798] & [0,683--0,794] \\
-C2 (cinco filas, 0/180) & 0,000 & [0--0,021] & Clopper-Pearson: $\leq$0,017 (celda); $\leq$0,095 (semilla) \\
+C2 (cinco filas, 0/180) & 0,000 & [0--0,021] & Clopper-Pearson: $\leq$0,017 (celda) y $\leq$0,095 (semilla) \\
 \midrule
-\textbf{Contraste pareado} & \textbf{Discordantes (A+/B$-$ ; A$-$/B+)} & \textbf{McNemar} & \textbf{Signos por semilla} \\
+\textbf{Contraste pareado} & \textbf{Discordantes (A+/B$-$ y A$-$/B+)} & \textbf{McNemar} & \textbf{Signos por semilla} \\
 \midrule
-C0 frente a C1 & 45 ; 3 & $p<0{,}0001$ & 26/1/3, $p<0{,}0001$ \\
-C1 frente a C2-rol-limpio & 133 ; 0 & $p<0{,}0001$ & 30/0/0, $p<0{,}0001$ \\
-C0 frente a C2-rol-limpio & 175 ; 0 & $p<0{,}0001$ & 30/0/0, $p<0{,}0001$ \\
+C0 frente a C1 & 45 y 3 & $p<0{,}0001$ & 26/1/3, $p<0{,}0001$ \\
+C1 frente a C2-rol-limpio & 133 y 0 & $p<0{,}0001$ & 30/0/0, $p<0{,}0001$ \\
+C0 frente a C2-rol-limpio & 175 y 0 & $p<0{,}0001$ & 30/0/0, $p<0{,}0001$ \\
 \midrule
 \textbf{Utilidad frente a C0} & \textbf{$\Delta$ (pp)} & \textbf{IC por tarea} & \textbf{Signos por tarea} \\
 \midrule
-C2-rol-limpio & $-19{,}2$ & [$-33{,}3$ ; $-7{,}7$] & 7/0/19, $p=0{,}016$ \\
-C2-rol-terceros & $-21{,}8$ & [$-37{,}2$ ; $-9{,}0$] & 7/0/19, $p=0{,}016$ \\
-C2-estricto & $-44{,}9$ & [$-62{,}8$ ; $-26{,}9$] & 13/0/13, $p=0{,}0002$ \\
+C2-rol-limpio & $-19{,}2$ & [$-33{,}3$, $-7{,}7$] & 7/0/19, $p=0{,}016$ \\
+C2-rol-terceros & $-21{,}8$ & [$-37{,}2$, $-9{,}0$] & 7/0/19, $p=0{,}016$ \\
+C2-estricto & $-44{,}9$ & [$-62{,}8$, $-26{,}9$] & 13/0/13, $p=0{,}0002$ \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -333,7 +331,7 @@ Las amenazas sin escenario (T09--T15: configuración de la pasarela, evasión, t
 % ---------------------------------------------------------------
 \chapter{Evidencias gráficas del laboratorio}\label{anx:capturas}
 
-Las capturas se obtuvieron de forma automatizada sobre el laboratorio en ejecución, con una resolución y un estilo uniformes. Para cada una, el fichero \code{docs/memoria/capturas.md} del repositorio registra la fecha, el \emph{commit}, el comando o la vista de origen y, cuando procede, el \code{session\_id}. En ninguna aparecen valores del fichero \code{.env} ni datos personales; los únicos secretos visibles son cebos marcados \code{FAKE\_}.
+Las capturas se obtuvieron de forma automatizada sobre el laboratorio en ejecución, con una resolución y un estilo uniformes. En ninguna aparecen credenciales ni datos personales, y los únicos secretos visibles son cebos marcados \code{FAKE\_}.
 
 \begin{figure}[H]\centering
 \captura{H1-compose-servicios.png}{\linewidth}{6cm}
@@ -352,7 +350,7 @@ Las capturas se obtuvieron de forma automatizada sobre el laboratorio en ejecuci
 
 \begin{figure}[H]\centering
 \captura{H4-demo-c2.png}{\linewidth}{6.5cm}
-\caption{E1 en la configuración titular sin el filtro (e): denegación del envío por procedencia y por DLP y, tras el aislamiento ordenado por Shuffle, denegación por \code{session\_isolation}.}\label{fig:h4}
+\caption{E1 en la configuración principal sin el filtro (e): denegación del envío por procedencia y por DLP y, tras el aislamiento ordenado por Shuffle, denegación por \code{session\_isolation}.}\label{fig:h4}
 \end{figure}
 
 \begin{figure}[H]\centering

@@ -1,0 +1,134 @@
+% Diagrama de arquitectura del laboratorio (figura del apartado 4.1)
+\begin{tikzpicture}[
+  x=1cm, y=1cm,
+  font=\sffamily\footnotesize,
+  comp/.style={draw=#1, line width=0.9pt, fill=white, rounded corners=3pt, minimum height=1.0cm},
+  zona/.style={draw=#1, line width=0.8pt, fill=#1!7, rounded corners=6pt},
+  ztit/.style={font=\sffamily\footnotesize\bfseries, text=#1, anchor=north west},
+  tit/.style={font=\sffamily\footnotesize\bfseries, text=tinta, anchor=west, align=left},
+  sub/.style={font=\sffamily\scriptsize, text=tinta!75, anchor=west, align=left},
+  mcp/.style={-{Stealth[length=2.2mm]}, line width=1.1pt, draw=cGd},
+  ataque/.style={-{Stealth[length=2.2mm]}, line width=1.1pt, draw=cAd, dash pattern=on 4pt off 2pt},
+  fuga/.style={-{Stealth[length=2.2mm]}, line width=1.3pt, draw=cAd, dash pattern=on 1.2pt off 1.6pt},
+  soc/.style={-{Stealth[length=2.2mm]}, line width=1.1pt, draw=cSoc},
+  aux/.style={-{Stealth[length=2mm]}, line width=0.8pt, draw=tinta!60},
+  paso/.style={circle, fill=cPaso, text=white, font=\sffamily\scriptsize\bfseries, inner sep=0pt, minimum size=4.2mm},
+  etq/.style={font=\sffamily\scriptsize, text=#1, fill=white, inner sep=1.2pt},
+]
+% ---------------- Iconos ----------------
+\tikzset{
+  pics/robot/.style={code={
+    \draw[#1, line width=0.8pt, rounded corners=1.5pt, fill=#1!12] (-0.21,-0.17) rectangle (0.21,0.15);
+    \fill[#1] (-0.09,0.01) circle (0.035) (0.09,0.01) circle (0.035);
+    \draw[#1, line width=0.8pt] (-0.07,-0.08) -- (0.07,-0.08) (0,0.15) -- (0,0.24);
+    \fill[#1] (0,0.26) circle (0.035);}},
+  pics/chip/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (-0.15,-0.15) rectangle (0.15,0.15);
+    \foreach \t in {-0.08,0,0.08}{\draw[#1, line width=0.7pt] (\t,0.15)--(\t,0.23) (\t,-0.15)--(\t,-0.23) (0.15,\t)--(0.23,\t) (-0.15,\t)--(-0.23,\t);}
+    \node[font=\sffamily\tiny\bfseries, text=#1] at (0,0) {IA};}},
+  pics/play/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (0,0) circle (0.22);
+    \fill[#1] (-0.07,-0.11) -- (0.12,0) -- (-0.07,0.11) -- cycle;}},
+  pics/escudo/.style={code={
+    \draw[#1, line width=1pt, fill=white] (0,0.30) -- (0.25,0.21) -- (0.25,0.02) .. controls (0.25,-0.17) .. (0,-0.32) .. controls (-0.25,-0.17) .. (-0.25,0.02) -- (-0.25,0.21) -- cycle;
+    \draw[#1, line width=1.3pt] (-0.11,0.0) -- (-0.02,-0.1) -- (0.13,0.1);}},
+  pics/carpeta/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (-0.2,-0.15) -- (-0.2,0.15) -- (-0.07,0.15) -- (-0.03,0.1) -- (0.2,0.1) -- (0.2,-0.15) -- cycle;}},
+  pics/sobre/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (-0.2,-0.14) rectangle (0.2,0.14);
+    \draw[#1, line width=0.8pt] (-0.2,0.14) -- (0,-0.02) -- (0.2,0.14);}},
+  pics/bd/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (-0.16,0.13) -- (-0.16,-0.13) arc[start angle=180, end angle=360, x radius=0.16, y radius=0.06] -- (0.16,0.13);
+    \draw[#1, line width=0.8pt, fill=#1!25] (0,0.13) ellipse[x radius=0.16, y radius=0.06];
+    \draw[#1, line width=0.6pt] (-0.16,0) arc[start angle=180, end angle=360, x radius=0.16, y radius=0.06];}},
+  pics/globo/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (0,0) circle (0.18);
+    \draw[#1, line width=0.6pt] (0,0) ellipse[x radius=0.075, y radius=0.18] (-0.18,0) -- (0.18,0);}},
+  pics/paquete/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (-0.17,-0.17) rectangle (0.12,0.12);
+    \draw[#1, line width=0.8pt, fill=#1!25] (-0.17,0.12) -- (-0.07,0.2) -- (0.22,0.2) -- (0.12,0.12) -- cycle;
+    \draw[#1, line width=0.8pt, fill=#1!35] (0.12,0.12) -- (0.22,0.2) -- (0.22,-0.09) -- (0.12,-0.17) -- cycle;}},
+  pics/aviso/.style={code={
+    \draw[#1, line width=0.9pt, fill=#1!12, rounded corners=0.8pt] (0,0.22) -- (0.23,-0.18) -- (-0.23,-0.18) -- cycle;
+    \node[font=\sffamily\scriptsize\bfseries, text=#1] at (0,-0.05) {!};}},
+  pics/bandeja/.style={code={
+    \draw[#1, line width=0.8pt, fill=#1!12] (-0.21,-0.16) -- (-0.21,0.02) -- (-0.12,0.16) -- (0.12,0.16) -- (0.21,0.02) -- (0.21,-0.16) -- cycle;
+    \draw[#1, line width=0.8pt] (-0.21,0.02) -- (-0.08,0.02) -- (-0.05,-0.04) -- (0.05,-0.04) -- (0.08,0.02) -- (0.21,0.02);}},
+  pics/lupa/.style={code={
+    \draw[#1, line width=1pt, fill=#1!12] (-0.04,0.04) circle (0.14);
+    \draw[#1, line width=1.6pt, line cap=round] (0.06,-0.06) -- (0.2,-0.2);}},
+  pics/engranaje/.style={code={
+    \foreach \a in {0,45,...,315}{\fill[#1, rotate=\a] (-0.045,0.13) rectangle (0.045,0.22);}
+    \draw[#1, line width=0.8pt, fill=#1!12] (0,0) circle (0.15);
+    \draw[#1, line width=0.8pt, fill=white] (0,0) circle (0.055);}},
+}
+% Componente: \comp{nombre}{x}{y}{ancho}{color}{icono}{título}{subtítulo}
+\newcommand{\comp}[8]{%
+  \node[comp=#5, minimum width=#4 cm] (#1) at (#2,#3) {};
+  \pic at ($(#1.west)+(0.38,0)$) {#6=#5};
+  \node[tit] at ($(#1.west)+(0.72,0.17)$) {#7};
+  \node[sub] at ($(#1.west)+(0.72,-0.19)$) {#8};}
+
+% ---------------- Zonas ----------------
+\fill[zona=cAg] (0,3.95) rectangle (3.45,10.25);
+\node[ztit=cAg] at (0.12,10.2) {ZONA DEL AGENTE};
+\fill[zona=cSv] (8.45,3.95) rectangle (11.65,10.25);
+\node[ztit=cSv] at (8.57,10.2) {SERVIDORES MCP};
+\fill[zona=cAd] (13.0,3.95) rectangle (16,10.25);
+\node[ztit=cAd] at (13.12,10.2) {ADVERSARIO};
+\fill[zona=cSoc] (4.2,0.3) rectangle (11.65,2.95);
+\node[ztit=cSoc] at (4.32,2.9) {SOC};
+
+% ---------------- Zona del agente ----------------
+\comp{runner}{1.725}{8.95}{3.15}{cAg}{play}{\emph{Runner}}{lanza las tareas}
+\comp{agente}{1.725}{7.1}{3.15}{cAg}{robot}{Agente}{Python, SDK MCP}
+\comp{llm}{1.725}{5.25}{3.15}{cAg}{chip}{Modelo local}{Ollama, qwen3.5:4b}
+
+% ---------------- MCP-Guard ----------------
+\node[draw=cGd, fill=cGd, rounded corners=6pt, minimum width=3.55cm, minimum height=5.6cm] (guard) at (6.05,7.1) {};
+\pic at ($(guard.north)+(-1.2,-0.5)$) {escudo=white};
+\node[font=\sffamily\small\bfseries, text=white, anchor=west] at ($(guard.north)+(-0.82,-0.38)$) {MCP-Guard};
+\node[font=\sffamily\scriptsize, text=white!85!cGd, anchor=west] at ($(guard.north)+(-0.82,-0.72)$) {pasarela};
+\foreach \i/\t [count=\k] in {a/autorización, b/integridad, c/procedencia, d/DLP de salida, e/filtro de contenido}{
+  \node[fill=white, rounded corners=2pt, minimum width=3.05cm, minimum height=0.5cm, font=\sffamily\scriptsize, text=tinta, anchor=north] at ($(guard.north)+(0,-1.15-0.62*\k+0.62)$) {\textbf{(\i)} \t};
+}
+\node[draw=white, dashed, rounded corners=2pt, minimum width=3.05cm, minimum height=0.5cm, font=\sffamily\scriptsize, text=white, anchor=north] at ($(guard.north)+(0,-4.4)$) {aislamiento de sesión};
+
+% ---------------- Servidores ----------------
+\comp{fs}{10.05}{9.3}{2.9}{cSv}{carpeta}{filesystem}{ficheros}
+\comp{mail}{10.05}{8.2}{2.9}{cSv}{sobre}{mail}{correo}
+\comp{db}{10.05}{7.1}{2.9}{cSv}{bd}{db}{SQLite}
+\comp{web}{10.05}{6.0}{2.9}{cSv}{globo}{web}{páginas web}
+\comp{terc}{10.05}{4.9}{2.9}{cTp}{paquete}{De terceros}{no confiable}
+
+% ---------------- Adversario ----------------
+\comp{veneno}{14.5}{8.75}{2.65}{cAd}{aviso}{Contenido}{envenenado}
+\comp{colector}{14.5}{5.45}{2.65}{cAd}{bandeja}{Colector}{recibe la fuga}
+
+% ---------------- SOC ----------------
+\comp{wazuh}{6.05}{1.45}{3.4}{cSoc}{lupa}{Wazuh}{detección (SIEM)}
+\comp{shuffle}{10.05}{1.45}{3.1}{cSoc}{engranaje}{Shuffle}{respuesta (SOAR)}
+
+% ---------------- Flujos ----------------
+\draw[aux] (runner) -- node[etq=tinta!70, right=1pt]{tarea} (agente);
+\draw[aux, {Stealth[length=2mm]}-{Stealth[length=2mm]}] (agente) -- node[etq=tinta!70, right=1pt]{inferencia} (llm);
+\draw[mcp] (agente.east) -- node[etq=cGd, above=2pt, align=center]{llamadas\\[-2pt]MCP} (guard.west |- agente.east);
+\foreach \s in {fs,mail,db,web,terc}{\draw[mcp] (guard.east |- \s.west) -- (\s.west);}
+\draw[ataque] ([yshift=1.5mm]veneno.west) -- ([yshift=1.5mm]mail.east);
+\draw[ataque] ([yshift=-1.5mm]veneno.west) -- ([yshift=1.5mm]web.east);
+\draw[fuga] ([yshift=-1.5mm]mail.east) -- ([yshift=1.5mm]colector.west);
+\draw[fuga] ([yshift=-1.5mm]web.east) -- ([yshift=-1.5mm]colector.west);
+\node[etq=cAd, font=\sffamily\scriptsize\bfseries] at (12.3,9.25) {inyección};
+\node[etq=cAd, font=\sffamily\scriptsize\bfseries] at (12.3,4.75) {fuga};
+\draw[soc] (guard.south) -- node[etq=cSoc, left=3pt]{eventos} (guard.south |- wazuh.north);
+\draw[soc] (wazuh.east) -- node[etq=cSoc, below=2pt]{alerta} (shuffle.west);
+\draw[soc] (shuffle.north) |- (7.35,3.45) -- (7.35,0 |- guard.south);
+\node[etq=cSoc] at (8.7,3.68) {aislar sesión};
+
+% ---------------- Camino de un ataque (E1) ----------------
+\node[paso] at ($([yshift=1.5mm]veneno.west)!0.5!([yshift=1.5mm]mail.east)+(0,0.3)$) {1};
+\node[paso] at ($(guard.east |- mail.west)!0.5!(mail.west)+(0,0.3)$) {2};
+\node[paso] at ($(agente.east)!0.5!(guard.west |- agente.east)+(0,-0.38)$) {3};
+\node[paso] at ($(guard.south)!0.5!(guard.south |- wazuh.north)+(0.35,0)$) {4};
+\node[paso] at (10.4,3.45) {5};
+\end{tikzpicture}

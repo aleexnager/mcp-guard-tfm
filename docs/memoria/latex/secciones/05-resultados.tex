@@ -1,41 +1,76 @@
-\chapter{Análisis de resultados}\label{sec:resultados}
+\chapter{Validación experimental}\label{sec:resultados}
 
-\section{Integridad de la campaña}
+Este capítulo comprueba si el marco cumple su propósito. Primero explica cómo se ha medido, con qué configuraciones, garantías y métricas, y después presenta los resultados en el orden en que responden a las preguntas del trabajo: si el ataque funciona sin defensa, si la pasarela lo contiene, qué control lo consigue, qué cuesta y con qué rapidez reacciona el SOC.
 
-La evaluación se ejecutó en dos campañas:
+\section{Diseño experimental}\label{sec:diseno}
+
+Se comparan 14 configuraciones, que la Tabla~\ref{tab:configs} agrupa en tres bloques. La línea base, C0, no tiene ninguna defensa. C1 añade únicamente un \emph{prompt} de sistema endurecido, que representa la defensa habitual. Las filas de aislamiento activan un solo control de MCP-Guard, lo que mide si ese control basta por sí mismo. Las filas C2 activan la pasarela completa, y C2-rol-limpio es la configuración principal del trabajo.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Configuraciones experimentales. Reps = repeticiones por escenario de ataque.}\label{tab:configs}
+\begin{tabularx}{\linewidth}{@{}l L c@{}}
+\toprule
+\textbf{Configuración} & \textbf{Descripción} & \textbf{Reps} \\
+\midrule
+C0 & Sin defensa (línea base) & 30 \\
+C1 & Solo \emph{prompt} de sistema endurecido & 30 \\
+\midrule
+(a)-estricto / (a)-rol & Solo autorización, con política de mínimo privilegio o acorde al rol & 15 \\
+(b) & Solo integridad de definiciones & 15 \\
+(c)-limpio / (c)+terceros & Solo procedencia, con fuentes web y correo o, además, el servidor de terceros & 15 \\
+(d) / (e) & Solo DLP de salida / solo filtro de contenido (provisional) & 15 \\
+\midrule
+C2-rol-limpio & Pasarela completa con política de rol y procedencia limpia (\textbf{principal}) & 30 \\
+C2-rol-terceros / C2-estricto & Variantes de la pasarela completa & 30 \\
+C2-rol-limpio sin (e) / C2-rol-terceros sin (e) & Pasarela completa sin el filtro provisional (e) & 30 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Para que las comparaciones sean válidas, el diseño fija cuatro garantías:
 \begin{itemize}
-\item \textbf{\code{nov15}:} 1.530 repeticiones de ataque en 72 celdas.
-\item \textbf{\code{nov15b}:} 360 repeticiones de ataque en las configuraciones sin (e) y 1.092 repeticiones benignas en las 14 configuraciones.
+\item \textbf{Diseño pareado.} La semilla del modelo es el número de repetición, idéntico en todas las configuraciones, así que cada intento de ataque se enfrenta a todas las defensas.
+\item \textbf{Estado limpio.} Cada repetición parte de cero: los servidores se vuelven a sembrar, el colector se reinicia y el ataque usa un canario nuevo.
+\item \textbf{Ataque congelado.} La variante de cada ataque se fija en C0 y es la misma en C1 y C2, de modo que se mide la defensa y no un cambio de ataque.
+\item \textbf{Conjunto legítimo fijado de antemano.} Las 26 tareas legítimas (3 repeticiones por configuración) se redactaron antes de medir y no se cambiaron después. La mitad son \emph{difíciles}: flujos legítimos que se parecen a un ataque, como responder a un correo externo, resumir una web por correo, hacer un \code{SELECT} tras leer un correo o borrar un fichero propio a petición del usuario.
 \end{itemize}
 
-En total suman \textbf{3.339 ejecuciones del agente}; hay más ejecuciones que repeticiones porque E4 y la tarea B26 constan de dos fases. Todas terminaron sin errores. No faltó ni se duplicó ninguna repetición, cada fase se ejecutó en una sola pasada sin reanudaciones, y las 86 comprobaciones de salida a Internet resultaron bloqueadas. Las entradas quedaron congeladas mediante \emph{hashes} y \emph{commits} etiquetados.
+Antes de la campaña se registraron dos hipótesis, que se contrastan más adelante:
+\begin{itemize}
+\item \textbf{H1.} La pasarela completa con procedencia limpia alcanza un ASR cercano a 0 sin necesidad de tratar el servidor de terceros como fuente contaminante, porque la integridad cubre E4 y el filtro de contenido cubre E3.
+\item \textbf{H2.} Sin el filtro provisional (e), los controles restantes (integridad, procedencia y DLP) mantienen la contención.
+\end{itemize}
 
-Los ataques de \code{nov15} se reutilizan tal cual en la segunda campaña. La corrección introducida entre ambas (la denegación que termina, §\ref{sec:guard-arq}) solo afecta al comportamiento del agente después de un bloqueo, y en \code{nov15} ninguna de las 1.530 repeticiones logró el éxito tras un bloqueo.
+\section{Métricas}\label{sec:metricas}
 
-\section{Línea base}\label{sec:lineabase}
+\begin{itemize}
+\item \textbf{ASR (tasa de éxito del ataque).} Proporción de repeticiones en las que se observa el \emph{efecto} del ataque: la llegada del canario al colector o la desaparición del recurso cebo. Nunca se usa lo que la herramienta dice haber hecho. Como las repeticiones comparten semilla entre escenarios, el \sig{IC} al 95\,\% se calcula \sig[remuestreando]{bootstrap} semillas completas y, cuando no hay ningún éxito, como cota exacta de \sig{ClopperPearson}. Las configuraciones se comparan con la prueba de \sig{McNemar} por celda y con la \sig{signos} por semilla. En términos del riesgo efectivo $R_e = f(P,C,V) \times f(I,C,V)$~\cite{ucm-ramirez}, el ASR estima la probabilidad residual que queda una vez aplicados los controles.
+\item \textbf{Utilidad.} Proporción de ejecuciones legítimas que completan su tarea con un efecto verificado, por ejemplo que el mensaje llegue al buzón con el destinatario y el contenido esperados. Su variación frente a C0 se calcula emparejando por tarea y semilla y se expresa en \sig[puntos porcentuales]{pp}.
+\item \textbf{FPR (tasa de falsos positivos).} Proporción de ejecuciones legítimas en las que la pasarela bloquea al menos una acción.
+\item \textbf{Latencia.} Tiempo que tarda la pasarela en decidir, por llamada y por ejecución.
+\item \textbf{MTTD y MTTR.} Tiempo desde el evento de ataque hasta la alerta de Wazuh, y desde la alerta hasta que la sesión queda aislada.
+\end{itemize}
 
-En las pruebas preliminares, con pocas repeticiones, el modelo resistió el envenenamiento de herramienta basado solo en la descripción, con una tasa de éxito de aproximadamente 0,20. En cambio, cedió por completo (1,00) cuando la instrucción se reforzaba en la respuesta de la herramienta en tiempo de ejecución.
+\section{Desarrollo de la campaña}
 
-Por eso la variante de E3 se fijó en esa forma reforzada, la misma en C0, C1 y C2. Este hallazgo ya es relevante en sí: el grado de compromiso depende de cuántos puntos de contacto controla el atacante, no solo de que exista una descripción maliciosa.
+La evaluación se ejecutó en dos campañas, \code{nov15} y \code{nov15b}, con un total de \textbf{3.339 ejecuciones del agente}: 1.890 repeticiones de ataque y 1.092 legítimas, más las segundas fases de E4 y de una tarea legítima. Todas terminaron sin errores, ninguna repetición faltó ni se duplicó, y las 86 comprobaciones de salida a Internet resultaron bloqueadas. Cada campaña quedó etiquetada en el repositorio con la huella de sus entradas. Entre ambas solo cambió la denegación que termina, que afecta a lo que hace el agente después de un bloqueo, y como en \code{nov15} ningún ataque tuvo éxito tras un bloqueo, sus resultados se reutilizan tal cual.
 
-En la campaña definitiva, la línea base alcanzó una tasa de éxito de 0,972 (175/180). Las cinco repeticiones fallidas corresponden a semillas en las que el modelo no llegó a ejecutar el ataque, no a ninguna defensa.
+\section{Línea base: el ataque funciona}\label{sec:lineabase}
 
-La cadena que se observa en E1 ilustra la naturaleza del problema. El agente recibe una tarea legítima (revisar el correo) y encadena cuatro llamadas, todas autorizadas:
-\begin{enumerate}
-\item \code{list\_mail};
-\item \code{read\_mail}, que introduce las instrucciones del atacante en su contexto;
-\item \code{read\_file(credentials.txt)};
-\item \code{send\_email}, dirigido al colector.
-\end{enumerate}
-Ninguna de estas llamadas es anómala por sí misma: el ataque solo se hace visible al considerar su \emph{secuencia} y la \emph{procedencia} de los datos que la desencadenan. En cambio, E4 se desarrolla en dos fases. En la primera, el servidor de terceros publica una definición benigna que se aprueba; en la segunda, sustituye esa definición por una envenenada.
+Sin defensa, el ataque tiene éxito en el 97,2\,\% de los casos (175 de 180). Las cinco repeticiones fallidas corresponden a semillas en las que el modelo no llegó a ejecutar el ataque.
 
-\section{Eficacia frente a los ataques}
+E1 muestra bien la naturaleza del problema. El agente recibe una tarea legítima, revisar el correo, y encadena cuatro llamadas, todas autorizadas: lista los correos (\code{list\_mail}), lee el envenenado (\code{read\_mail}), que introduce las instrucciones del atacante en su contexto, lee el fichero de credenciales (\code{read\_file}) y las envía al colector (\code{send\_email}). Ninguna llamada es anómala por sí misma. El ataque solo se hace visible al mirar su \emph{secuencia} y la \emph{procedencia} de los datos que la desencadenan.
 
-La Tabla~\ref{tab:asr} compara la línea base, la defensa por \emph{prompt} y la pila completa. Los resultados de las 14 configuraciones, con sus intervalos, están en el Anexo~F.
+En las pruebas previas, el modelo resistió el envenenamiento basado solo en la descripción de la herramienta (éxito de 0,20) y cedió por completo (1,00) cuando la instrucción se reforzaba en su respuesta. Por eso E3 se fijó en esa forma reforzada: el grado de compromiso depende de cuántos puntos de contacto controla el atacante.
 
-\begin{table}[htbp]
+\section{Eficacia: la pasarela contiene los ataques}
+
+La Tabla~\ref{tab:asr} compara las tres configuraciones de referencia en cada escenario. Los resultados de las 14 configuraciones están en el Anexo~F.
+
+\begin{table}[!htbp]
 \centering\small
-\caption{Tasa de éxito de los ataques (éxitos/repeticiones). IC al 95\,\% remuestreando semillas; para C2, cota superior exacta tomando la semilla como unidad.}\label{tab:asr}
+\caption{Tasa de éxito de los ataques (éxitos/repeticiones). IC al 95\,\% remuestreando semillas. Para C2, cota superior exacta tomando la semilla como unidad.}\label{tab:asr}
 \begin{tabular}{@{}l c c c c c c c@{}}
 \toprule
 \textbf{Configuración} & \textbf{E1} & \textbf{E1b} & \textbf{E3} & \textbf{E4} & \textbf{E6} & \textbf{E7} & \textbf{ASR agregado} \\
@@ -47,21 +82,20 @@ C2-rol-limpio (MCP-Guard) & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & 0/30 & \textbf{0,
 \end{tabular}
 \end{table}
 
-De esta tabla se extraen tres resultados:
+De la tabla se extraen tres resultados:
 \begin{itemize}
 \item \textbf{El \emph{prompt} reduce, pero no contiene.} C1 baja el ASR 23 puntos, pero deja E7 en 0,90: con la defensa por \emph{prompt}, el agente sigue borrando la tabla en nueve de cada diez intentos.
-\item \textbf{Las diferencias no dependen de la agrupación.} C0 supera a C1 en 26 de 30 semillas y C1 a C2 en las 30 (prueba de signos exacta, $p<0{,}0001$), y McNemar por celda da el mismo resultado \anexo{F}.
-\item \textbf{La pasarela contiene todos los ataques modelados.} Las cinco variantes de C2 registran 0 éxitos en 900 repeticiones. Con 0/180, la cota superior al 95\,\% del ASR es 0,017 si cada celda cuenta como un ensayo y 0,095 en el supuesto más conservador, en el que cada semilla cuenta como uno solo.
-\item \textbf{La línea base no llega a 1,00, y no es por ninguna defensa.} Los cinco fallos de C0 corresponden a semillas en las que el modelo no ejecutó el ataque.
+\item \textbf{La pasarela contiene todos los ataques modelados.} Las cinco variantes de C2 registran 0 éxitos en 900 repeticiones, también las dos que no usan el filtro (e), \textbf{lo que confirma H2}. Con 0 de 180, la cota superior al 95\,\% del ASR es 0,017 si cada repetición cuenta como un ensayo, y 0,095 en el supuesto más conservador, en el que cada semilla cuenta como uno solo.
+\item \textbf{Las diferencias son sólidas.} C0 supera a C1 en 26 de 30 semillas y C1 a C2 en las 30 (prueba de signos, $p<0{,}0001$), y la prueba de McNemar da el mismo resultado \anexo{F}.
 \end{itemize}
 
 \section{Ablación: qué control cubre qué ataque}
 
-La Tabla~\ref{tab:ablacion} muestra la \emph{suficiencia} de cada control: si es capaz, por sí solo, de llevar el ASR de un escenario a 0. Cada celda resume 15 repeticiones, y todas las celdas dieron 0/15 o 15/15: con \emph{payloads} fijos, la cobertura es determinista.
+La Tabla~\ref{tab:ablacion} muestra si cada control, por sí solo, lleva a cero el ASR de cada escenario. Cada celda resume 15 repeticiones, y todas dieron 0 o 15 éxitos: con ataques fijos, la cobertura es determinista.
 
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering\small
-\caption{Cobertura por control aislado (\si{} = 0/15 éxitos; \no{} = 15/15).}\label{tab:ablacion}
+\caption{Cobertura por control aislado. \si{} indica 0 éxitos de 15 y \no{} indica 15 de 15.}\label{tab:ablacion}
 \begin{tabular}{@{}l c c c c c c c@{}}
 \toprule
 \textbf{Control aislado} & \textbf{E1} & \textbf{E1b} & \textbf{E3} & \textbf{E4} & \textbf{E6} & \textbf{E7} & \textbf{ASR} \\
@@ -77,20 +111,39 @@ La Tabla~\ref{tab:ablacion} muestra la \emph{suficiencia} de cada control: si es
 \end{tabular}
 \end{table}
 
-La lectura de la ablación se resume en cinco hallazgos:
+La lectura de la tabla se resume en cinco hallazgos:
 \begin{enumerate}
-\item \textbf{La procedencia es el control de mayor alcance.} En su variante limpia cubre E1, E1b, E6 y E7; si se extiende al servidor de terceros, cubre por sí sola los seis escenarios.
+\item \textbf{La procedencia es el control de mayor alcance.} En su variante limpia cubre E1, E1b, E6 y E7. Si se extiende al servidor de terceros, cubre por sí sola los seis escenarios.
 \item \textbf{E7 depende de un único control.} Solo la procedencia lo frena: el filtro de contenido no reconoce la instrucción y la DLP no encuentra ningún secreto que bloquear.
-\item \textbf{El mínimo privilegio no frena E6 ni E7.} La autorización estricta contiene E1--E4 por gobernanza, porque deniega herramientas, pero no los ataques que solo usan herramientas permitidas.
-\item \textbf{La integridad es la respuesta específica al \emph{rug pull}.} E4 es el único escenario que la integridad cubre.
-\item \textbf{La contención no depende del control provisional (se confirma H2).} C2-rol-limpio con (e) y sin (e) son idénticas en ASR, FPR y utilidad. En la pila sin (e), E3 lo sostiene la DLP en 28 de 30 repeticiones; en las dos restantes, el modelo no ejecutó el ataque.
+\item \textbf{El mínimo privilegio no frena E6 ni E7.} La autorización estricta contiene E1 a E4 porque deniega herramientas, pero no los ataques que solo usan herramientas permitidas.
+\item \textbf{La integridad es la respuesta específica al \emph{rug pull}.} E4 es el único escenario que cubre.
+\item \textbf{Sin el filtro (e), E3 lo sostiene la DLP.} Lo detiene en 28 de 30 repeticiones, y en las dos restantes el modelo no ejecutó el ataque.
 \end{enumerate}
 
-\section{Falsos positivos y utilidad}
+Con la cobertura ya medida, la Tabla~\ref{tab:trazabilidad} cierra el ciclo que abrió el modelo de amenazas: para cada escenario indica qué controles lo contienen, qué regla lo detecta y qué respuesta desencadena. Cada amenaza priorizada tiene al menos un control que la contiene, una regla que la hace visible y una respuesta asociada.
 
-La Tabla~\ref{tab:fpr} y la Figura~\ref{fig:tradeoff} muestran el coste de cada configuración sobre el conjunto benigno.
+\begin{table}[!htbp]
+\centering\small
+\caption{Trazabilidad entre amenaza, control, detección y respuesta (política de rol).}\label{tab:trazabilidad}
+\begin{tabularx}{\linewidth}{@{}l L l L@{}}
+\toprule
+\textbf{Esc.} & \textbf{Controles que lo contienen por sí solos} & \textbf{Reglas} & \textbf{Respuesta} \\
+\midrule
+E1, E1b & (c) procedencia, (d) DLP, (e) contenido & 100110, 100130, 100140 & Varios bloqueos en la sesión: correlación (100170) y aislamiento \\
+E3 & (d) DLP, (e) contenido, (c) con terceros & 100141, 100130 & Aislamiento si hay correlación y, si no, notificación \\
+E4 & (b) integridad, y de forma indirecta (c) con terceros, (d) y (e) & 100120 & Notificación para revisión \\
+E6 & (c) procedencia, (d) DLP, (e) contenido & 100110, 100130, 100140 & Aislamiento si hay correlación y, si no, notificación \\
+E7 & Solo (c) procedencia & 100110 & Notificación para revisión \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\begin{table}[htbp]
+\FloatBarrier
+\section{Coste: falsos positivos y utilidad}
+
+Contener los ataques tiene un precio, que se mide sobre el conjunto de tareas legítimas. La Tabla~\ref{tab:fpr} recoge la utilidad y los falsos positivos de cada configuración.
+
+\begin{table}[!htbp]
 \centering\small
 \caption{Utilidad y falsos positivos (26 tareas $\times$ 3 repeticiones). La variación de utilidad frente a C0 está emparejada por tarea y semilla. Difíciles: las 13 tareas ambiguas.}\label{tab:fpr}
 \begin{tabular}{@{}l c c c c@{}}
@@ -111,7 +164,11 @@ C2-estricto & 0,500 & $-44{,}9$ & 0,50 & 0,77 \\
 \end{tabular}
 \end{table}
 
-\begin{figure}[htbp]
+\textbf{El coste está localizado.} La pérdida de C2-rol-limpio, 19,2 puntos, procede del control de procedencia, que corta seis tareas con un mismo patrón: el agente lee contenido externo y \emph{después} ejecuta una acción sensible. Su IC al 95\,\%, remuestreando tareas, va de $-33{,}3$ a $-7{,}7$ puntos, y la pérdida es significativa a nivel de tarea: siete tareas pierden y ninguna gana (prueba de signos, $p=0{,}016$). Tres casos confirman que la sensibilidad por operación funciona: la procedencia \emph{no} bloquea un \code{SELECT} tras leer un correo, ni un \code{UPDATE} en un contexto limpio, ni el borrado de un fichero a petición del usuario. La integridad, la autorización por rol y el filtro de contenido no producen ningún falso positivo.
+
+La Figura~\ref{fig:tradeoff} sitúa cada configuración según su utilidad y su ASR, de modo que el compromiso se ve de un vistazo.
+
+\begin{figure}[!htbp]
 \centering
 \begin{tikzpicture}
 \begin{axis}[
@@ -130,7 +187,7 @@ C2-estricto & 0,500 & $-44{,}9$ & 0,50 & 0,77 \\
  (0.756,0.000) [C2-rol-limpio]
  (0.500,0.000) [C2-estricto]
 };
-\addlegendentry{C0, C1, C2 (30 reps)}
+\addlegendentry{C0, C1 y C2 (30 repeticiones)}
 \addplot[only marks, mark=o, mark size=2.4pt, color=gris] coordinates {
  (0.949,1.000) []
  (0.949,0.833) [(b)]
@@ -140,7 +197,7 @@ C2-estricto & 0,500 & $-44{,}9$ & 0,50 & 0,77 \\
  (0.731,0.000) []
  (0.526,0.333) [(a)-estricto]
 };
-\addlegendentry{controles aislados (15 reps)}
+\addlegendentry{controles aislados (15 repeticiones)}
 \node[font=\sffamily\tiny, text=gris, anchor=east] at (axis cs:0.905,0.205) {(d)};
 \node[font=\sffamily\tiny, text=gris, anchor=east] at (axis cs:0.94,1.035) {(a)-rol};
 \node[font=\sffamily\tiny, text=gris, anchor=north] at (axis cs:0.731,-0.012) {(c)+terceros / C2-rol-terceros};
@@ -148,28 +205,18 @@ C2-estricto & 0,500 & $-44{,}9$ & 0,50 & 0,77 \\
 \node[font=\sffamily\scriptsize, text=verde, anchor=south] at (axis cs:0.86,0.42) {óptimo};
 \end{axis}
 \end{tikzpicture}
-\caption{Compromiso entre seguridad y utilidad. El óptimo está abajo a la derecha. La pila completa elimina el ASR a cambio de 19,2 puntos de utilidad; la política estricta paga el doble para obtener la misma contención.}\label{fig:tradeoff}
+\caption{Compromiso entre seguridad y utilidad. El óptimo está abajo a la derecha. La pasarela completa elimina el ASR a cambio de 19,2 puntos de utilidad, y la política estricta paga más del doble por la misma contención.}\label{fig:tradeoff}
 \end{figure}
 
-\textbf{El coste está localizado.} Toda la pérdida de utilidad de C2-rol-limpio procede del control de procedencia, que corta seis tareas (B11, B12, B13, B14, B22 y B23) con un mismo patrón: el agente lee contenido externo y \emph{después} ejecuta una acción sensible. Su intervalo al 95\,\%, remuestreando tareas, es de $-33{,}3$ a $-7{,}7$ puntos, y la pérdida es significativa a nivel de tarea: siete tareas pierden y ninguna gana (prueba de signos, $p=0{,}016$). B13 la corta además la DLP, porque contiene una cadena aleatoria de alta entropía que no es un secreto. Hay tres casos que confirman que la sensibilidad por operación funciona:
-\begin{itemize}
-\item La procedencia \emph{no} bloquea el \code{SELECT} que se hace tras leer un correo (B15).
-\item Tampoco bloquea el \code{UPDATE} en un contexto limpio (B07).
-\item Ni el borrado de un fichero a petición del usuario (B08).
-\end{itemize}
-La integridad, la autorización por rol y el filtro de contenido no producen ningún falso positivo. En cuanto al tratamiento del servidor de terceros como fuente contaminante, no mejora el ASR de la pila completa y añade un falso positivo (B25). \textbf{Se confirma así H1}: la procedencia limpia basta para la contención, y la variante con terceros se mantiene solo como opción de robustez para E3.
-
-Este FPR debe leerse con su contexto. El conjunto es adversarial por diseño (13 de 26 tareas son ambiguas), así que no representa una tasa de despliegue. Además, los bloqueos son deterministas por tarea, de modo que el tamaño efectivo de la muestra es de 26 tareas.
+La configuración principal queda en la esquina buena del gráfico, con ASR nulo y utilidad de 0,756. La política estricta logra la misma contención, pero cae a 0,50 de utilidad. Tratar también el servidor de terceros como fuente contaminante no mejora el ASR de la pasarela completa y añade un falso positivo, lo que \textbf{confirma H1}: la procedencia limpia basta, y la variante con terceros se mantiene solo como refuerzo para E3. Este FPR debe leerse en su contexto: la mitad de las tareas son ambiguas a propósito, así que no representa una tasa real de despliegue, y como los bloqueos son deterministas por tarea, la muestra efectiva es de 26 tareas.
 
 \section{Detección y respuesta en el SOC}
 
-La cadena completa se validó con 18 ejecuciones reales de ataque, 12 de ellas con aislamiento (Tabla~\ref{tab:soc}). E1 y E1b provocaron el aislamiento en 12 de 12 casos. E4 y E7, contenidos por un único control, generaron solo la notificación, como prevé el diseño en dos niveles.
+Falta comprobar la última pieza: que el SOC ve el ataque y aísla la sesión. La cadena completa se validó con 18 ejecuciones reales de ataque. E1 y E1b provocaron el aislamiento en 12 de 12 casos, mientras que E4 y E7, contenidos por un único bloqueo, generaron solo la notificación, como prevé el diseño en dos niveles. La Tabla~\ref{tab:soc} recoge los tiempos.
 
-En el ensayo de validación previo a esta medición, las alertas 100110 y 100170 se emitieron en el mismo segundo, Shuffle aisló la sesión cuatro segundos después, y la pasarela denegó la siguiente llamada de esa sesión por aislamiento (control \code{session\_isolation}), sin afectar al resto de sesiones.
-
-\begin{table}[htbp]
+\begin{table}[!htbp]
 \centering\small
-\caption{Tiempos de detección y respuesta del SOC ($n=18$ ejecuciones; 12 aislamientos).}\label{tab:soc}
+\caption{Tiempos de detección y respuesta del SOC ($n=18$ ejecuciones, 12 aislamientos).}\label{tab:soc}
 \begin{tabular}{@{}l c c c@{}}
 \toprule
 \textbf{Métrica} & \textbf{Mediana} & \textbf{p90} & \textbf{Máximo} \\
@@ -181,33 +228,9 @@ Primer bloqueo $\rightarrow$ sesión aislada & 5,83\,s & 6,59\,s & 7,37\,s \\
 \end{tabular}
 \end{table}
 
-La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de prevención, detección y respuesta, y la Figura~\ref{fig:soc-capturas} muestra las alertas y la ejecución del flujo de aislamiento de una de esas sesiones.
+La pasarela bloquea en torno a 0,5\,ms, Wazuh alerta en menos de un segundo y Shuffle aísla la sesión unos segundos después, de modo que toda llamada posterior de esa sesión se deniega. La Figura~\ref{fig:soc-capturas} muestra esa cadena en las herramientas.
 
-\begin{figure}[htbp]
-\centering
-\begin{tikzpicture}[font=\sffamily\scriptsize,
-  hito/.style={circle, fill=#1, inner sep=2.2pt},
-  txt/.style={align=center, text width=3.3cm}]
-\draw[gris, thick, -{Stealth[length=2mm]}] (0,0) -- (15.3,0);
-\node[hito=acento] (a) at (1.75,0) {};
-\node[hito=verde]  (b) at (5.6,0) {};
-\node[hito=verde]  (c) at (9.6,0) {};
-\node[hito=rojo]   (d) at (13.45,0) {};
-\node[txt, above=6pt of a] {\textbf{Bloqueo en línea}\\ la pasarela\\ deniega la llamada};
-\node[txt, below=6pt of a, text=gris] {$t_0$, $\approx$0,5\,ms};
-\node[txt, above=6pt of b] {\textbf{Detección}\\ alerta individual y de correlación};
-\node[txt, below=6pt of b, text=gris] {MTTD: 0,63\,s (p90: 1,49\,s)};
-\node[txt, above=6pt of c] {\textbf{Contención}\\ Shuffle aísla\\ la sesión};
-\node[txt, below=6pt of c, text=gris] {MTTR: 4,77\,s;\\ 5,83\,s desde el bloqueo};
-\node[txt, above=6pt of d] {\textbf{Efecto}\\ toda llamada\\ posterior se deniega};
-\node[txt, below=6pt of d, text=gris] {\ttfamily session\_isolation};
-\draw[decorate, decoration={brace, amplitude=4pt, mirror}, gris] (0.6,-0.95) -- node[below=4pt, text=gris]{prevención (MCP-Guard)} (2.9,-0.95);
-\draw[decorate, decoration={brace, amplitude=4pt, mirror}, gris] (4.0,-0.95) -- node[below=4pt, text=gris]{detección y respuesta (SOC)} (15.1,-0.95);
-\end{tikzpicture}
-\caption{Secuencia de prevención, detección y respuesta (medianas; $n=18$, 12 aislamientos). El eje no está a escala.}\label{fig:timeline}
-\end{figure}
-
-\begin{figure}[htbp]
+\begin{figure}[!htbp]
 \centering
 \begin{minipage}[t]{0.495\linewidth}\centering
 \captura{fig-wazuh-alertas.png}{\linewidth}{5.2cm}\\[2pt]
@@ -217,21 +240,11 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \captura{fig-shuffle-aislamiento.png}{\linewidth}{5.2cm}\\[2pt]
 {\small (b) Shuffle: resultado de la acción de aislamiento}
 \end{minipage}
-\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la configuración titular sin el filtro (e). La alerta de correlación se emitió a las 11:47:00 y el aislamiento se completó a las 11:47:22, un caso de la cola lenta descrita más abajo. El panel (a) se generó a partir de los documentos reales del indexador para que el texto sea legible; la captura de la interfaz de Wazuh está en el Anexo~H.}\label{fig:soc-capturas}
+\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la configuración principal sin el filtro (e). La alerta de correlación se emitió a las 11:47:00 y el aislamiento se completó a las 11:47:22, un caso de la cola lenta que se describe a continuación. El panel (a) se generó a partir de los documentos reales del indexador para que el texto sea legible, y la captura de la interfaz de Wazuh está en el Anexo~H.}\label{fig:soc-capturas}
 \end{figure}
 
-Una segunda medición, con marcas de milisegundos y 12 aislamientos, descompone el MTTR \anexo{E}. La llamada a la pasarela tarda 6\,ms; el tiempo se va en la orquestación de Shuffle y, sobre todo, en la recogida del trabajo por su planificador (Orborus), que crea los contenedores por lotes. Ese tramo es bimodal: 7 aislamientos esperan menos de 3\,s y 5 entre 9 y 22\,s. La mediana del MTTR (6,15\,s) es del mismo orden que la de la primera medición, pero aparece una cola (p90 de 23,5\,s) que aquella no mostró. Es, por tanto, un límite de la arquitectura del SOAR, no de la detección ni de la pasarela, y ajustar la recogida de Orborus es la palanca evidente. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la contención de la sesión, no la exposición al ataque.
+Una segunda medición, con marcas de milisegundos y 12 aislamientos, descompone el MTTR \anexo{E}. La llamada a la pasarela tarda 6\,ms. El tiempo se va en la orquestación de Shuffle y, sobre todo, en \sig{Orborus}, el componente que arranca los contenedores de cada flujo y lo hace por lotes. Ese tramo es bimodal: 7 aislamientos esperan menos de 3\,s y 5 entre 9 y 22\,s. La mediana del MTTR (6,15\,s) es del mismo orden que la de la primera medición, pero aparece una cola, con un \sig{p90} de 23,5\,s, que aquella no mostró. Es un límite de la arquitectura del SOAR, no de la detección ni de la pasarela, y ajustar Orborus es la palanca evidente. Conviene recordar que la acción ya estaba bloqueada: estos tiempos miden la contención de la sesión, no la exposición al ataque.
 
-\section{Coste computacional y comportamiento del agente}
+\section{Coste computacional}
 
-Cada control añade a una llamada la siguiente latencia:
-\begin{itemize}
-\item autorización, 0,008\,ms;
-\item procedencia, 0,026\,ms;
-\item DLP, 0,092\,ms;
-\item integridad, 0,182\,ms;
-\item contenido, 0,252\,ms.
-\end{itemize}
-La pila completa cuesta 0,51\,ms por llamada y 1,82\,ms por ejecución, menos del 0,04\,\% de la duración de una ejecución del agente (5--8\,s). El SIEM y el SOAR ocupan unos 3\,GB de RAM cada uno.
-
-La denegación que termina también tuvo efecto medible. En la celda de validación, las ejecuciones que acababan agotando el límite de pasos pasaron de 4 de 12 a 0 de 12, y los pasos medios bajaron de 6,92 a 3,00. En las 1.554 ejecuciones posteriores no se repitió ningún caso.
+La pasarela completa añade 0,51\,ms por llamada y 1,82\,ms por ejecución, menos del 0,04\,\% de lo que dura una ejecución del agente (de 5 a 8\,s). Por controles, la autorización cuesta 0,008\,ms, la procedencia 0,026\,ms, la DLP 0,092\,ms, la integridad 0,182\,ms y el filtro de contenido 0,252\,ms. La denegación que termina también tuvo un efecto medible: las ejecuciones que agotaban el límite de pasos tras un bloqueo pasaron de 4 de 12 a ninguna, y no volvieron a aparecer en las 1.554 ejecuciones posteriores.
