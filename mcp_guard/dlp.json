@@ -1,5 +1,5 @@
 {
-  "_comment": "Control (d). output_tools: tools that send data out. patterns: FAKE_ = the lab's bait-secret format (CLAUDE.md rule 4); the rest are generic credential formats from public secret-scanning rule sets (gitleaks, detect-secrets, GitHub secret scanning). Findings log only the TYPE, never the value.",
+  "_comment": "Control (d). output_tools: tools that send data out. patterns: FAKE_ = the lab's bait-secret format (project rule 4); the rest are generic credential formats from public secret-scanning rule sets (gitleaks, detect-secrets, GitHub secret scanning). Findings log only the TYPE, never the value.",
   "mode": "block",
   "output_tools": [
     {"server": "mail", "tool": "send_email"},

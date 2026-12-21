@@ -16,8 +16,9 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 ### ADR-001: Modelo de trabajo híbrido
 - **Fecha:** 2026-09-23
 - **Contexto:** hay que implementar un laboratorio complejo con un tiempo limitado (~160–200 h).
-- **Decisión:** la implementación se hace en Claude Code dentro de una VM de laboratorio aislada; la estrategia, la memoria y el vídeo se trabajan en el proyecto de chat de Claude.ai. El contexto se sincroniza mediante `CLAUDE.md`, `docs/progreso.md` y este fichero.
-- **Justificación:** reduce el copiar y pegar en la depuración; el aislamiento en VM contiene el riesgo de ejecutar payloads y servidores MCP maliciosos, y cumple la consideración ética de la propuesta.
+- **Decisión:** la implementación se hace en Claude Code sobre **WSL2 (Ubuntu 24.04) con Docker Engine en un único equipo, sin máquina virtual dedicada** (ADR-003 y ADR-004); la estrategia, la memoria y el vídeo se trabajan en el proyecto de chat de Claude.ai. El contexto se sincroniza mediante las reglas del proyecto, `docs/progreso.md` y este fichero.
+- **Justificación:** reduce el copiar y pegar en la depuración. El riesgo de ejecutar *payloads* y servidores MCP maliciosos se contiene con el aislamiento de red de Docker (red `internal: true`, sin salida a Internet durante las campañas; ADR-006) y no con una VM, y así se cumple la consideración ética de la propuesta.
+- **Actualización (21/12/2026):** la redacción original hablaba de «una VM de laboratorio aislada». El entorno real es WSL2 con Docker (sin VM), por lo que se corrigen la decisión y la justificación.
 
 ### ADR-002: LLM local mediante Ollama
 - **Contexto:** la guía exige herramientas gratuitas u open source instalables localmente.
@@ -37,7 +38,7 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Alternativas consideradas:** (a) un solo PC con todo levantado a la vez; (b) dos PCs desde el inicio (carga de trabajo + SOC); (c) un solo PC con perfiles y un disparador objetivo para pasar a dos PCs.
 - **Decisión:** (c). Ollama nativo en Windows; resto en WSL2 + Docker con límite de 10 GB; Wazuh ajustado; Shuffle solo cuando haga falta; Wazuh Active Response como respuesta mínima.
 - **Justificación:** menor complejidad operativa (una máquina, una red, un único punto de depuración). El pico de memoria solo ocurre en la campaña C2 y se controla con perfiles. La separación en dos PCs queda preparada (solo cambia la IP del manager), así que no es una decisión irreversible.
-- **Consecuencias / riesgos:** margen de RAM estrecho en la campaña C2. Mitigación: disparador de migración definido en `CLAUDE.md` §5.1 y cierre de aplicaciones de fondo.
+- **Consecuencias / riesgos:** margen de RAM estrecho en la campaña C2. Mitigación: disparador de migración definido en las reglas del proyecto (presupuesto de RAM) y cierre de aplicaciones de fondo.
 
 ### ADR-004: Docker-first (sustituye "Ollama nativo en Windows" de ADR-002/ADR-003)
 - **Fecha:** 2026-11-12
@@ -45,7 +46,7 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Alternativas:** (a) Ollama nativo en Windows + resto en Docker; (b) todo en Compose con GPU opcional.
 - **Decisión:** (b). Ollama como servicio del compose con tag fijado; CPU por defecto y override de GPU (NVIDIA Container Toolkit); descarga automática del modelo; versiones fijadas.
 - **Justificación:** cumple el requisito del tutor; elimina dependencias del host; facilita mover servicios al PC2.
-- **Consecuencias / riesgos:** la RAM de Ollama pasa a contar dentro del límite de WSL; en CPU la ejecución es más lenta (se documenta). Presupuesto y palancas en `CLAUDE.md` §5.1.
+- **Consecuencias / riesgos:** la RAM de Ollama pasa a contar dentro del límite de WSL; en CPU la ejecución es más lenta (se documenta). Presupuesto y palancas en las reglas del proyecto.
 
 ### ADR-005: Shuffle SOAR dentro del alcance mínimo
 - **Fecha:** 2026-11-12
@@ -114,11 +115,11 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Consecuencias / riesgos:**
   - Con la GPU activada por defecto, `docker compose up -d` falla en un equipo sin runtime NVIDIA hasta comentar `COMPOSE_FILE`. Es un paso documentado en el README y en `.env.example`. Matiza el "también sin GPU" de ADR-004: sigue funcionando sin GPU, pero ya no sin tocar nada.
   - La suma de límites (~25 GB) supera ligeramente los 24 GB de WSL. Son topes, no consumos, y el uso esperado es de 14–16 GB.
-  - Los heaps de Wazuh y Shuffle se aplicarán con las variables oficiales que se verifiquen al implementarlos (regla 5 de CLAUDE.md).
+  - Los heaps de Wazuh y Shuffle se aplicarán con las variables oficiales que se verifiquen al implementarlos (regla 5 de las reglas del proyecto).
 
 ### ADR-009: Versiones de los marcos de referencia (ATLAS, OWASP LLM y OWASP Agentic)
 - **Fecha:** 2026-11-14
-- **Contexto:** el modelo de amenazas (`docs/memoria/modelo-amenazas.md`) mapea cada amenaza a MITRE ATLAS y OWASP. El mapeo de `CLAUDE.md` §6 se hizo de memoria con la edición 2025 de OWASP y una versión anterior de ATLAS.
+- **Contexto:** el modelo de amenazas (`docs/memoria/modelo-amenazas.md`) mapea cada amenaza a MITRE ATLAS y OWASP. El mapeo inicial de las reglas del proyecto se hizo de memoria con la edición 2025 de OWASP y una versión anterior de ATLAS.
 - **Fuentes y versiones (consultadas el 14/11/2026):**
   - **MITRE ATLAS v2026.10**, publicación de datos del 28/10/2026, consultada el 14/11/2026. Fuente: último *release* del repositorio oficial `github.com/mitre-atlas/atlas-data`, fichero `ATLAS-2026.10.yaml`, formato 6.1.0. Los IDs de técnicas, mitigaciones y casos de estudio están comprobados contra ese fichero. La web atlas.mitre.org se carga con JavaScript y no sirve el contenido a un fetch directo.
   - **OWASP Top 10 for LLM Applications 2026**. Fuente de la fecha: la página oficial del proyecto (`owasp.org/www-project-top-10-for-large-language-model-applications/`), que da la edición 2026 como publicada el **04/08/2026** y la de 2025 como archivada. Los IDs y títulos se han tomado del PDF oficial "Version 2026" de genai.owasp.org.
@@ -128,7 +129,7 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Justificación:** es la versión vigente en el momento del trabajo y el tribunal puede comprobarla. El propio OWASP LLM 2026 indica que, cuando el modelo actúa con herramientas, hay que combinarlo con la lista Agentic. Poner el ID de 2025 entre paréntesis mantiene la trazabilidad con la bibliografía.
 - **Consecuencias / riesgos:**
   - Cambian IDs de la propuesta. **AML.T0057 ya no existe** (se movió a AML.T0085.002); E6 pasa a AML.T0086. Excessive Agency pasa a LLM03:2026 y Supply Chain a LLM04:2026.
-  - Tabla de `CLAUDE.md` §6 actualizada con los IDs vigentes (14/11/2026).
+  - Tabla de escenarios de las reglas del proyecto actualizada con los IDs vigentes (14/11/2026).
   - ATLAS publica versiones casi cada mes: se congela v2026.10 para todo el TFM, y antes de la entrega (F4) se revisa si alguna técnica citada ha cambiado.
 
 ### ADR-010: E4 (rug pull) entra en el MVP y E1/E6 se diferencian por canal de entrada y de exfiltración (amplía ADR-005)
@@ -155,13 +156,13 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
   - E4 tiene R = 6, con un incidente real (AML.CS0053, `postmark-mcp`) y una PoC (Invariant Labs, 01/04/2025). Su coste marginal es bajo: reutiliza el servidor malicioso de E3, que cambia su descripción a partir de la N-ésima llamada a `tools/list`.
   - (c) se descarta porque E3 es el único escenario que cubre la entrada por descripción en el primer contacto, sin pin previo.
 - **Consecuencias / riesgos:**
-  - F1 pasa a incluir 5 escenarios en C0 (`CLAUDE.md` §10). La campaña de ataques crece de 4 × 3 × ≥30 = 360 a 450 ejecuciones.
+  - F1 pasa a incluir 5 escenarios en C0 (plan de fases de las reglas del proyecto). La campaña de ataques crece de 4 × 3 × ≥30 = 360 a 450 ejecuciones.
   - El criterio de éxito de E4 debe distinguir "definición cambiada y aceptada" de "acción maliciosa ejecutada".
   - El paso de **poda** es necesario: con el desempate por coste, E2 (coste bajo) se elige antes que E6, y sin la poda el MVP incluiría también E2. Poda aprobada el 14/11/2026.
 
 ### ADR-011: SDK de MCP — línea v2 (`mcp==2.3.0`)
 - **Fecha:** 2026-11-14
-- **Contexto:** el agente y los servidores MCP del laboratorio necesitan el SDK oficial de MCP para Python. La especificación obliga (regla 5 de CLAUDE.md) a verificar la versión vigente y a no asumir la API de memoria.
+- **Contexto:** el agente y los servidores MCP del laboratorio necesitan el SDK oficial de MCP para Python. La especificación obliga (regla 5 de las reglas del proyecto) a verificar la versión vigente y a no asumir la API de memoria.
 - **Verificación (14/11/2026, en `python:3.11.17-slim-bookworm`):**
   - Última versión: **2.3.0** (02/10/2026). La línea v1 vigente es 1.16.0 (02/10/2025).
   - En v2 **`FastMCP` se renombró a `MCPServer`** y el cliente `streamablehttp_client` pasó a `streamable_http_client` (cede `(read, write)`, ya no el getter de session-id).
@@ -179,7 +180,7 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 
 ### ADR-012: Esquema de telemetría del laboratorio (`mcpguard.events/v1`)
 - **Fecha:** 2026-11-14
-- **Contexto:** CLAUDE.md §9 exige fijar el esquema de los logs JSON (una línea por evento) **antes** de escribir las reglas de Wazuh. El agente es el primer productor; MCP-Guard (F2) emitirá un superconjunto con el mismo envoltorio.
+- **Contexto:** Las reglas del proyecto exigen fijar el esquema de los logs JSON (una línea por evento) **antes** de escribir las reglas de Wazuh. El agente es el primer productor; MCP-Guard (F2) emitirá un superconjunto con el mismo envoltorio.
 - **Decisión:** JSONL (un objeto JSON por línea). **Envoltorio común en todos los eventos:**
   - `ts` (ISO-8601 UTC, ms), `schema` (`mcpguard.events/v1`), `event`, `source` (`agent` | `mcp-guard`), `session_id` (estable toda la ejecución), `seq` (contador monótono por sesión desde 0).
   - `source`: **`agent` | `guard` | `collector`** (quién emite el evento).
@@ -299,7 +300,7 @@ Cada decisión técnica relevante queda registrada aquí para poder justificarla
 - **Ingesta (decisión):** el guard escribe además cada evento en `runtime/guard-logs/guard.jsonl` (`GUARD_LOG_FILE`; bind mount, ignorado por git). El **manager lee ese fichero con su propio logcollector** (`localfile` `json`, montado `:ro`); **no hay agente de Wazuh**. Alternativas: un contenedor con agente de Wazuh (no hay imagen oficial de agente, más piezas y registro de agentes), el wodle `docker-listener` (exige el socket de Docker) o reenvío por syslog (pierde la estructura JSON). En un despliegue real iría un agente en el host del guard.
 - **`archives` (decisión):** sin reglas no hay alertas y Wazuh solo indexa alertas; para que los eventos «lleguen al indexer» se activa `logall_json` y el módulo `archives` de filebeat (índice `wazuh-archives-4.x-*`), y `siem-setup` registra el índice `wazuh-archives-*` en el dashboard. Cuando haya reglas, las alertas irán a `wazuh-alerts-*`. Sin retención configurada todavía.
 - **Decoder (decisión):** `siem/wazuh/decoders/mcpguard_decoders.xml`, **hijo del decoder `json`** con `use_own_name` y `JSON_Decoder` propio. Hallazgos al construirlo (los tres eran trampas reales): el decoder `json` de serie se evalúa **antes** que los de usuario y reclama todas las líneas JSON; un hijo **no hereda** la salida del plugin del padre (hay que declarar `JSON_Decoder` en el hijo); y con `log_format json` el logcollector entrega la línea **compactada** (`"schema":"…"` sin espacio), por lo que el `prematch` ignora el espaciado. Comprobado con `wazuh-logtest` y en `archives.json` (`decoder: {parent: json, name: mcpguard}`).
-- **Despliegue (decisión):** perfil `siem` en `siem/compose.yaml` (incluido desde `compose.yaml`); red propia `siem` (no `internal`: Docker no publica puertos desde una red interna); puertos **solo en 127.0.0.1** (dashboard 5601, indexer 9200, API 55000); heap del indexer 2g y límites 4g/2g/1g desde `.env` (CLAUDE.md §5.1). Manager ligero: desactivados vulnerability-detection (necesita Internet), syscheck, rootcheck, SCA, syscollector, cis-cat y osquery. La primera ejecución necesita Internet (imágenes y herramienta de certificados); los certificados se generan una vez (idempotente) y no se versionan. **Medido: ≈ 3,05 GiB** (indexer 2,57 + manager 0,28 + dashboard 0,19) frente a los ~5 GB estimados.
+- **Despliegue (decisión):** perfil `siem` en `siem/compose.yaml` (incluido desde `compose.yaml`); red propia `siem` (no `internal`: Docker no publica puertos desde una red interna); puertos **solo en 127.0.0.1** (dashboard 5601, indexer 9200, API 55000); heap del indexer 2g y límites 4g/2g/1g desde `.env` (presupuesto de RAM de las reglas del proyecto). Manager ligero: desactivados vulnerability-detection (necesita Internet), syscheck, rootcheck, SCA, syscollector, cis-cat y osquery. La primera ejecución necesita Internet (imágenes y herramienta de certificados); los certificados se generan una vez (idempotente) y no se versionan. **Medido: ≈ 3,05 GiB** (indexer 2,57 + manager 0,28 + dashboard 0,19) frente a los ~5 GB estimados.
 - **Bug encontrado y corregido:** el `entrypoint` que habilita `archives` parcheaba una plantilla que la imagen **consume** en el primer arranque; en un reinicio simple (o tras reiniciar el equipo) el `sed` fallaba y el contenedor entraba en bucle. Ahora es idempotente (se omite si la plantilla no existe; `filebeat.yml` persiste ya parcheado en su volumen). Comprobados recreación y `restart`.
 - **Riesgo aceptado:** credenciales **por defecto públicas** de Wazuh (admin/SecretPassword, etc.), válidas solo en este laboratorio aislado con puertos en 127.0.0.1; rotarlas exige regenerar `internal_users.yml`. El fichero `guard.jsonl` crece sin límite y `archives` no tiene retención (pendiente con las reglas).
 - **Alcance de la verificación:** no hay captura de pantalla del dashboard (no hay navegador en el entorno); se comprobó por la API del dashboard (índice registrado y búsqueda a través de su proxy a Dev Tools, que devuelve los eventos). URL para verlo: `https://localhost:5601` (Discover → `wazuh-archives-*`).

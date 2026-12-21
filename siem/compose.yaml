@@ -1,7 +1,7 @@
 # SIEM (OE4): Wazuh single-node (manager + indexer + dashboard), profile `siem`.
 # Version pinned to 4.14.10 (ADR-022). Derived from the official wazuh-docker v4.14.10 single-node
 # deployment (GPLv2, Wazuh Inc.), adapted to this lab: lean manager config, heap/memory limits from
-# .env (CLAUDE.md 5.1), ports published ONLY on 127.0.0.1, own network, archives enabled.
+# .env (project rules), ports published ONLY on 127.0.0.1, own network, archives enabled.
 #
 #   docker compose --profile siem up -d        # first run needs Internet (images + certs tool)
 #   dashboard: https://localhost:5601   (credentials: .env.example, Wazuh's public lab defaults)

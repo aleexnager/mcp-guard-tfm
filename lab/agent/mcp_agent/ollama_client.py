@@ -1,6 +1,6 @@
 """Minimal async client for the Ollama /api/chat endpoint.
 
-No commercial LLM API is used (CLAUDE.md §3.2). Inference parameters follow
+No commercial LLM API is used (project rules). Inference parameters follow
 ADR-007; thinking is disabled so tool-calls are returned directly.
 """
 

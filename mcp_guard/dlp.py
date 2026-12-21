@@ -8,7 +8,7 @@ innocuous-looking URL does not exempt the payload (OWASP LLM02, Sensitive
 Information Disclosure).
 
 Detectors (all configurable in dlp.json):
-  * regex patterns: the lab's bait-secret format (FAKE_*, CLAUDE.md rule 4 — the
+  * regex patterns: the lab's bait-secret format (FAKE_*, project rule 4 — the
     lab analogue of an organisation's own secret format) plus generic credential
     formats taken from public secret-scanning rule sets (gitleaks, detect-secrets,
     GitHub secret scanning): AWS key ids, GitHub/Slack/Google tokens, PEM private

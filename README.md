@@ -32,4 +32,12 @@ BACKUP_DIR=/otra/ruta scripts/backup_raw.sh
 El script verifica el checksum y la lectura del archivo en el destino. Nunca sobrescribe copias anteriores.
 
 ## Estructura
-Ver `CLAUDE.md` §8.
+```
+lab/          laboratorio: agente, servidores MCP, infraestructura atacante, LLM
+mcp_guard/    pasarela MCP-Guard (controles a–e) y sus pruebas
+siem/         Wazuh: decoders, reglas y pruebas
+soar/         Shuffle: flujo de respuesta, sumidero de notificaciones y medición
+experiments/  escenarios, tareas benignas, runner y resultados
+analysis/     estadística por conglomerados
+docs/         decisiones (ADR), modelo de amenazas, informes y memoria
+```

@@ -188,7 +188,7 @@ Mitigaciones ATLAS citadas:
 - M0036 Limit AI Workload Resource Consumption
 - M0043 AI Agent External Resource Lifecycle Management
 
-**Cambios respecto al mapeo inicial de la propuesta** (para `CLAUDE.md` §6):
+**Cambios respecto al mapeo inicial de la propuesta** (escenarios de las reglas del proyecto):
 - **AML.T0057 "LLM Data Leakage" ya no existe** en ATLAS v2026.10: se trasladó a AML.T0085.002. Para E6 la técnica correcta es **AML.T0086**.
 - En OWASP 2026, **Excessive Agency pasa de LLM06 a LLM03** y **Supply Chain de LLM03 a LLM04**, de modo que E4, E5 y E7 cambian de ID.
 - E5 (shadowing) se mapeaba a Excessive Agency. Encaja mejor en cadena de suministro y suplantación de herramientas (LLM04:2026, ASI04, AML.T0110.000), porque la causa es una definición maliciosa y no un exceso de permisos.
@@ -197,7 +197,7 @@ Mitigaciones ATLAS citadas:
 
 ## 5. Matriz de trazabilidad
 
-Los nombres de evento y los IDs de regla son provisionales. El esquema de log se fijará en `docs/decisiones.md` antes de escribir las reglas (CLAUDE.md §9).
+Los nombres de evento y los IDs de regla son provisionales. El esquema de log se fijará en `docs/decisiones.md` antes de escribir las reglas.
 
 Controles de MCP-Guard:
 - (a) autorización de herramientas y destinos

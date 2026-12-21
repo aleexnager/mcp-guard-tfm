@@ -1,4 +1,4 @@
-# MCP-Guard lab agent — pinned for reproducibility (CLAUDE.md §3, §9).
+# MCP-Guard lab agent — pinned for reproducibility (project rules).
 # Resolved and verified against python:3.11.17-slim-bookworm on 2026-11-14.
 # MCP SDK: v2 line (ADR-011). FastMCP was renamed MCPServer in mcp 2.x.
 mcp==2.3.0

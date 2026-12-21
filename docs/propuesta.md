@@ -10,10 +10,10 @@ Las organizaciones están pasando de usar asistentes conversacionales a desplega
 Diseñar, implementar y validar en un laboratorio controlado un marco de detección y respuesta frente a ataques a agentes de IA basados en MCP, integrando la telemetría del agente en un ecosistema SOC basado en herramientas open source y midiendo cuantitativamente su eficacia.
 
 ## Objetivos específicos
-Ver OE1–OE5 en `CLAUDE.md` §4.
+Ver OE1–OE5 en las reglas del proyecto.
 
 ## Escenarios, métricas y planificación
-Ver `CLAUDE.md` §6, §7 y §10.
+Ver las reglas del proyecto (escenarios, diseño experimental y plan de fases).
 
 ## Consideraciones éticas
 Todos los ataques se ejecutan exclusivamente en un laboratorio local aislado, sin interactuar con servicios, modelos ni repositorios de terceros.
