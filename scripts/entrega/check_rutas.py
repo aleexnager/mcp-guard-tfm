@@ -21,7 +21,9 @@ for f in sorted((OUT / "docs/memoria/latex/secciones").glob("*.tex")):
 missing = []
 for p in sorted(cited):
     q = p.rstrip("/")
-    if not (list(OUT.glob(q)) or (OUT / q).exists()):
+    # sin directorio (p. ej. policy*.json): basta con que exista en cualquier subdirectorio
+    found = list(OUT.glob(q)) or (list(OUT.rglob(q)) if "/" not in q else [])
+    if not found:
         missing.append((p, cited[p][0]))
 print(f"rutas citadas: {len(cited)} · ausentes en la rama: {len(missing)}")
 for p, w in missing:
