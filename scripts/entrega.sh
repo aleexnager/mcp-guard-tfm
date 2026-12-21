@@ -41,7 +41,20 @@ if grep -rIPn "Claude|CLAUDE|@sha256|digest de la imagen|progreso\.md|setup-ento
 fi
 echo "      grep: 0 menciones (Claude, CLAUDE, prompt de trabajo, @sha256, digest de la imagen, progreso, setup-entorno, capturas.md, rutas personales)"
 python3 -I scripts/entrega/check_rutas.py "$OUT"
-docker run --rm --network none -v "$OUT":/repo:ro ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --no-banner --redact 2>&1 | tail -3
+GL=ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+# Hallazgos ya revisados a mano (ADR-022): fixtures y referencias a variables de entorno. Huellas en modo directorio (sin commit).
+cp scripts/entrega/gitleaks.ignore "$TMP/.gitleaksignore"
+set +e
+docker run --rm --network none -v "$OUT":/repo:ro -v "$TMP/.gitleaksignore":/ign:ro $GL dir /repo --no-banner --redact \
+  --gitleaks-ignore-path /ign -f json -r /dev/stdout > "$TMP/gl.json" 2>"$TMP/gl.err"; GLRC=$?
+set -e
+python3 - "$TMP/gl.json" <<'PY'
+import json, sys
+t = open(sys.argv[1]).read(); r = json.loads(t[t.index("["):]) if "[" in t else []
+print(f"      gitleaks: {len(r)} hallazgos sin revisar")
+for f in r: print("        ", f["RuleID"], f["File"].replace("/repo/", ""), f["StartLine"], f.get("Fingerprint", ""))
+sys.exit(1 if r else 0)
+PY
 
 echo "[5/6] commit huérfano"
 export GIT_INDEX_FILE="$TMP/index"
