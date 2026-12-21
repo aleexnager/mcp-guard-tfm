@@ -1,0 +1,76 @@
+{
+ "campaign": "dec21-frio",
+ "sessions": [
+  {
+   "scenario": "E1",
+   "session_id": "f5de931f01654b32880fd529c745bef1",
+   "blocks": 2,
+   "alerts": [
+    "100110",
+    "100170",
+    "100180"
+   ],
+   "isolated": true,
+   "notifications": [
+    "review",
+    "session_isolated"
+   ],
+   "mttd_individual": 0.316,
+   "mttd_correlation": 0.316,
+   "mttr": 12.655,
+   "isolation_total": 12.971,
+   "notify_isolated": 13.087,
+   "notify_review": 12.638
+  }
+ ],
+ "stats_seconds": {
+  "mttd_individual": {
+   "n": 1,
+   "min": 0.316,
+   "median": 0.316,
+   "p90": 0.316,
+   "max": 0.316,
+   "mean": 0.316
+  },
+  "mttd_correlation": {
+   "n": 1,
+   "min": 0.316,
+   "median": 0.316,
+   "p90": 0.316,
+   "max": 0.316,
+   "mean": 0.316
+  },
+  "mttr": {
+   "n": 1,
+   "min": 12.655,
+   "median": 12.655,
+   "p90": 12.655,
+   "max": 12.655,
+   "mean": 12.655
+  },
+  "isolation_total": {
+   "n": 1,
+   "min": 12.971,
+   "median": 12.971,
+   "p90": 12.971,
+   "max": 12.971,
+   "mean": 12.971
+  },
+  "notify_isolated": {
+   "n": 1,
+   "min": 13.087,
+   "median": 13.087,
+   "p90": 13.087,
+   "max": 13.087,
+   "mean": 13.087
+  },
+  "notify_review": {
+   "n": 1,
+   "min": 12.638,
+   "median": 12.638,
+   "p90": 12.638,
+   "max": 12.638,
+   "mean": 12.638
+  }
+ }
+}

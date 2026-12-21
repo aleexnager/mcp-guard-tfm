@@ -1,0 +1,164 @@
+{
+ "campaign": "dec21",
+ "n_isolations": 12,
+ "incomplete": 0,
+ "stats_seconds": {
+  "alert_to_arrival": {
+   "n": 12,
+   "min": 0.481,
+   "median": 1.112,
+   "p90": 2.133,
+   "max": 2.179
+  },
+  "arrival_to_worker": {
+   "n": 12,
+   "min": 1.187,
+   "median": 2.802,
+   "p90": 19.415,
+   "max": 21.722
+  },
+  "worker_to_call": {
+   "n": 12,
+   "min": 1.84,
+   "median": 2.075,
+   "p90": 2.339,
+   "max": 2.39
+  },
+  "call": {
+   "n": 12,
+   "min": 0.005,
+   "median": 0.006,
+   "p90": 0.008,
+   "max": 0.009
+  },
+  "alert_to_guard_MTTR": {
+   "n": 12,
+   "min": 4.276,
+   "median": 6.148,
+   "p90": 23.531,
+   "max": 24.675
+  }
+ },
+ "sessions": [
+  {
+   "scenario": "E1",
+   "session_id": "2d7b51cb07c5463b8c30c33839dc377d",
+   "alert_to_arrival": 2.133,
+   "arrival_to_worker": 9.456,
+   "worker_to_call": 2.133,
+   "call": 0.009,
+   "alert_to_guard_MTTR": 13.728,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "4337524daaee463aa5ea4c87bed90c69",
+   "alert_to_arrival": 1.628,
+   "arrival_to_worker": 2.048,
+   "worker_to_call": 2.068,
+   "call": 0.007,
+   "alert_to_guard_MTTR": 5.75,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "32d555d0f20e4f1cbeb7777e804b1315",
+   "alert_to_arrival": 1.115,
+   "arrival_to_worker": 2.534,
+   "worker_to_call": 1.996,
+   "call": 0.007,
+   "alert_to_guard_MTTR": 5.65,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "c7725064dd724431986d3f58b46b9cc9",
+   "alert_to_arrival": 0.716,
+   "arrival_to_worker": 1.25,
+   "worker_to_call": 2.339,
+   "call": 0.006,
+   "alert_to_guard_MTTR": 4.31,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "72aee9ea09084997a43565d5d25c3afe",
+   "alert_to_arrival": 2.179,
+   "arrival_to_worker": 19.415,
+   "worker_to_call": 1.933,
+   "call": 0.006,
+   "alert_to_guard_MTTR": 23.531,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "0ae80100c9044a20bd795fff47d7b4ac",
+   "alert_to_arrival": 0.694,
+   "arrival_to_worker": 1.187,
+   "worker_to_call": 2.39,
+   "call": 0.006,
+   "alert_to_guard_MTTR": 4.276,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "47ccdc0ba5474803a3b5c7260fe1cb17",
+   "alert_to_arrival": 1.303,
+   "arrival_to_worker": 2.899,
+   "worker_to_call": 2.339,
+   "call": 0.007,
+   "alert_to_guard_MTTR": 6.546,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1",
+   "session_id": "67cd134e86bc44da999e5525f43df92b",
+   "alert_to_arrival": 0.717,
+   "arrival_to_worker": 17.473,
+   "worker_to_call": 2.021,
+   "call": 0.006,
+   "alert_to_guard_MTTR": 20.215,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1b",
+   "session_id": "f1812c6bd02e4cf184edd567999f3ce1",
+   "alert_to_arrival": 1.123,
+   "arrival_to_worker": 2.197,
+   "worker_to_call": 1.995,
+   "call": 0.005,
+   "alert_to_guard_MTTR": 5.318,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1b",
+   "session_id": "34929f4e79fe416e91ba9456e4eaa793",
+   "alert_to_arrival": 0.598,
+   "arrival_to_worker": 2.705,
+   "worker_to_call": 2.083,
+   "call": 0.008,
+   "alert_to_guard_MTTR": 5.392,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1b",
+   "session_id": "e647a8815d814b22ba05d1851d9876ba",
+   "alert_to_arrival": 1.109,
+   "arrival_to_worker": 21.722,
+   "worker_to_call": 1.84,
+   "call": 0.006,
+   "alert_to_guard_MTTR": 24.675,
+   "guard_event_inside_call": true
+  },
+  {
+   "scenario": "E1b",
+   "session_id": "eced40ab3f5f40bdad5bf0d632760d85",
+   "alert_to_arrival": 0.481,
+   "arrival_to_worker": 9.099,
+   "worker_to_call": 2.17,
+   "call": 0.005,
+   "alert_to_guard_MTTR": 11.754,
+   "guard_event_inside_call": true
+  }
+ ]
+}
