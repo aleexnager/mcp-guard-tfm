@@ -1,0 +1,20 @@
+lab$ docker compose --profile lab --profile siem --profile soar ps
+SERVICE              STATUS
+benign-sink          Up 2 hours (healthy)
+benign-web           Up 2 hours (healthy)
+collector            Up 2 hours (healthy)
+malicious-mcp        Up 2 hours (healthy)
+mcp-db               Up 2 hours (healthy)
+mcp-filesystem       Up 2 hours (healthy)
+mcp-guard            Up 2 hours (healthy)
+mcp-mail             Up 2 hours (healthy)
+mcp-web              Up 2 hours (healthy)
+ollama               Up 2 hours (healthy)
+shuffle-backend      Up 2 hours
+shuffle-frontend     Up 2 hours
+shuffle-opensearch   Up 2 hours (healthy)
+shuffle-orborus      Up 2 hours
+soc-sink             Up 2 hours (healthy)
+wazuh.dashboard      Up 2 hours (healthy)
+wazuh.indexer        Up 2 hours (healthy)
+wazuh.manager        Up 2 hours

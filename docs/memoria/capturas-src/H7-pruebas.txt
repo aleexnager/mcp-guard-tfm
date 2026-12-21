@@ -1,0 +1,19 @@
+lab$ pytest -q mcp_guard/tests          # imagen sin red
+89 passed, 1 warning in 1.00s
+lab$ python3 siem/tests/test_rules.py     # wazuh-logtest
+PASS  UC-1 provenance -> indirect prompt injection
+PASS  UC-2 integrity  -> rug pull / supply chain
+PASS  UC-3 dlp        -> exfiltration
+PASS  UC-4 injection (result) -> prompt injection
+PASS  UC-4b injection (description) -> tool poisoning
+PASS  UC-5 authorization -> policy violation
+PASS  allow decision -> archived, no alert
+PASS  flag decision -> level 6
+PASS  UC-6 two blocks, SAME session -> level 13 'session under active attack'
+PASS  UC-6 two blocks, DIFFERENT sessions -> no correlation
+PASS  UC-6 one block -> only the individual alert
+PASS  layer 4: call from an isolated session -> level 8, NOT in the correlation group
+PASS  layer 4: denials after the isolation never re-trigger the correlation rule
+PASS  layer 4: admin audit (isolated / already_isolated / revoked)
+
+14/14 passed

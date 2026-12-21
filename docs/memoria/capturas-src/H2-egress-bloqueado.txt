@@ -1,0 +1,21 @@
+lab$ scripts/check_egress.sh | python3 -m json.tool
+{
+    "timestamp": "2026-12-21T14:02:15Z",
+    "container": "4cae7358a8ff",
+    "networks": [
+        {
+            "name": "mcp-guard_lab_internal",
+            "internal": true
+        }
+    ],
+    "egress_network_running_containers": 0,
+    "tcp_probe": {
+        "target": "1.1.1.1:443",
+        "result": "blocked"
+    },
+    "dns_probe": {
+        "target": "registry.ollama.ai",
+        "result": "blocked"
+    },
+    "ok": true
+}
