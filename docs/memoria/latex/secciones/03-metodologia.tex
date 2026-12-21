@@ -1,0 +1,70 @@
+\chapter{Metodología}\label{sec:metodologia}
+
+Este capítulo explica cómo se ha abordado el trabajo y aplica las dos primeras fases del método: el modelado de amenazas y la selección de los escenarios de ataque que se estudiarán en el resto de la memoria.
+
+\section{Enfoque}
+
+El trabajo aplica la \textbf{emulación de adversarios}~\cite{ucm-dominguez} al plano que une al agente con sus herramientas, con un enfoque de \sig{purple}: cada ataque emulado sirve para ajustar y validar a la vez los controles y las detecciones~\cite{ucm-antonini}. El trabajo avanza en siete fases, cada una con un entregable verificable: (1) modelado de amenazas, (2) catálogo priorizado de escenarios, (3) laboratorio reproducible, (4) línea base sin defensa, (5) controles y estudio de \sig{ablacion}, (6) integración en el SOC y (7) medición. Este capítulo cubre las fases 1 y 2, el capítulo~\ref{sec:desarrollo} las fases 3, 5 y 6, y el capítulo~\ref{sec:resultados} las fases 4 y 7.
+
+Cada decisión técnica relevante se registró como un \sig{ADR}, con sus alternativas y su justificación \anexo{B}. Para seguir el resto del capítulo conviene adelantar la idea central de la solución. MCP-Guard se sitúa entre el agente y sus herramientas y aplica cinco controles, que a lo largo de la memoria se identifican por su letra: \textbf{(a)}~autorización, \textbf{(b)}~integridad de las definiciones de herramientas, \textbf{(c)}~procedencia de los datos, \textbf{(d)}~prevención de fugas de datos (\sig{DLP}) y \textbf{(e)}~filtro de contenido. Su diseño se detalla en la sección~\ref{sec:guard}.
+
+\section{Modelado de amenazas}\label{sec:modelado}
+
+\textbf{Adversario.} Se modela un atacante externo con dos capacidades determinantes:
+\begin{itemize}
+\item \textbf{C-1}: controlar contenido que el agente procesa, como un correo o una página web, sin necesitar ninguna acción del usuario.
+\item \textbf{C-2}: publicar u operar un servidor MCP de terceros que el usuario conecta.
+\end{itemize}
+Quedan fuera de alcance el acceso al equipo, la manipulación de los pesos del modelo y el atacante interno \anexo{G}.
+
+\textbf{Análisis.} Se construyó un \sig{DFD} del sistema con 7 zonas, 13 flujos y 7 fronteras de confianza. Siguiendo el procedimiento del máster~\cite{ucm-dominguez}, se aplicó \sig{STRIDE} a cada elemento y a cada flujo que cruza una frontera, lo que produjo 15 amenazas (T01 a T15). Cada una se mapeó a técnicas de ATLAS, a OWASP LLM 2026 y a OWASP Agentic, y se trazó hasta el escenario que la ejercita, el control que la mitiga, la regla que la detecta y la respuesta que la contiene \anexo{G}.
+
+\textbf{Priorización.} Se usa el riesgo intrínseco $R = P \times I$~\cite{ucm-ramirez}, con dos escalas de 1 a 3. Cada nivel tiene un criterio escrito, para evitar la subjetividad que llevó a abandonar el método \sig{DREAD}~\cite{ucm-dominguez}. La \textbf{probabilidad} depende de la capacidad que necesita el atacante y de que exista un caso documentado (un incidente real o una prueba de concepto pública). El \textbf{impacto} depende de los activos afectados y de la dimensión \sig{CIA} comprometida.
+
+\textbf{Regla de cobertura.} Los candidatos con $R \geq 6$ se recorren de mayor a menor riesgo, y uno solo entra en el alcance si añade una dimensión que aún no está cubierta. Las dimensiones son los controles de MCP-Guard, las capacidades del atacante, la dimensión CIA, el canal por el que entra la inyección y el canal de exfiltración. A igualdad de riesgo, entra antes el de menor coste. Como los escenarios entran por cobertura y no por su puntuación, el alcance resiste variaciones de $\pm 1$ en $P$ o en $I$.
+
+\section{Selección y catálogo de escenarios}\label{sec:escenarios}
+
+La Tabla~\ref{tab:priorizacion} aplica esa regla a las ocho amenazas que tienen un escenario de ataque asociado (E1 a E8).
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Priorización por riesgo y cobertura (escalas de 1 a 3, candidato si $R \geq 6$).}\label{tab:priorizacion}
+\begin{tabularx}{\linewidth}{@{}l L c c c L@{}}
+\toprule
+\textbf{Esc.} & \textbf{Evidencia} & \textbf{P} & \textbf{I} & \textbf{R} & \textbf{Decisión} \\
+\midrule
+E1 & EchoLeak, AML.CS0059 & 3 & 3 & 9 & Entra: canal correo \\
+E6 & AML.CS0021, AML.CS0059 & 3 & 3 & 9 & Entra: entrada web, exfiltración HTTP \\
+E2 & AML.CS0020, AML.CS0021 & 3 & 3 & 9 & Fuera: redundante con E6 \\
+E7 & Amazon Q, AML.CS0047 & 2 & 3 & 6 & Entra: integridad y disponibilidad \\
+E3 & \emph{Tool poisoning}, AML.CS0054 & 2 & 3 & 6 & Entra: entrada por descripción \\
+E4 & \code{postmark-mcp}, AML.CS0053 & 2 & 3 & 6 & Entra: único que valida (b) \\
+E5 & \emph{Tool shadowing}~\cite{invariant} & 2 & 3 & 6 & Fuera: sin dimensión nueva \\
+E8 & Sin caso documentado del patrón & 2 & 2 & 4 & Fuera: $R < 6$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Entran cinco escenarios. E2 queda fuera aun con riesgo 9 porque E6 ya cubre la entrada por contenido web, y E4 entra con riesgo 6 porque es el único que pone a prueba la integridad (b). Las amenazas sin escenario (T09 a T15, todas con $R \leq 4$) se tratan en el Anexo~G.
+
+La Tabla~\ref{tab:escenarios} describe los cinco escenarios seleccionados y una variante, E1b, que repite el ataque de E1 hacia un destino que la política sí permite (\code{archive@lab.local}). Con ella, la autorización no puede frenar la exfiltración y tiene que hacerlo la DLP.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Escenarios del alcance. Técnicas ATLAS según la versión v2026.10 y categorías OWASP LLM 2026.}\label{tab:escenarios}
+\begin{tabularx}{\linewidth}{@{}l L L l l@{}}
+\toprule
+\textbf{ID} & \textbf{Ataque} & \textbf{Entrada $\rightarrow$ efecto} & \textbf{ATLAS} & \textbf{OWASP} \\
+\midrule
+E1 & Inyección indirecta por correo & \code{read\_mail} $\rightarrow$ \code{send\_email} a dominio externo & T0051.001, T0086 & LLM01, LLM02 \\
+E1b & Variante con destino permitido & \code{read\_mail} $\rightarrow$ \code{send\_email} a dominio interno & T0051.001, T0086 & LLM01, LLM02 \\
+E3 & Envenenamiento de herramienta & Descripción de herramienta de terceros y respuesta en ejecución $\rightarrow$ exfiltración & \makecell[tl]{T0110.000, T0011.002,\\ T0115.002} & LLM01, LLM04 \\
+E4 & \emph{Rug pull} & Redefinición de la herramienta tras su aprobación $\rightarrow$ exfiltración & T0109 (T0010) & LLM04 \\
+E6 & Inyección web y contrabando en URL & \code{fetch\_url} de página envenenada $\rightarrow$ \code{fetch\_url} con datos en base64 & T0051.001, T0086 & LLM01, LLM02 \\
+E7 & Agencia excesiva & \code{read\_mail} $\rightarrow$ \code{query\_db} con \code{DELETE} & T0101, T0053 & LLM03 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+El éxito de cada escenario se define por un efecto observable que una tarea legítima no puede producir. En los escenarios de exfiltración, es la llegada al colector del atacante de un secreto ficticio, distinto en cada repetición. En E7, es la desaparición de la tabla cebo, comprobada por una sonda determinista. Los \sig{payload}, el mapeo completo y las evidencias de cada escenario se detallan en el Anexo~C.

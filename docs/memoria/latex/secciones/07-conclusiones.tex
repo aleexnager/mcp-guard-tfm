@@ -1,0 +1,21 @@
+\chapter{Conclusiones y trabajo futuro}\label{sec:conclusiones}
+
+El trabajo ha cumplido los cinco objetivos planteados:
+\begin{itemize}
+\item \textbf{OE1.} Se ha construido un catálogo de cinco escenarios, más una variante, derivado de un modelo de amenazas STRIDE y priorizado mediante una regla explícita de riesgo y cobertura.
+\item \textbf{OE2.} Se ha desplegado un laboratorio reproducible con un único comando, aislado de Internet de forma verificable.
+\item \textbf{OE3.} Se ha desarrollado MCP-Guard, una pasarela con cinco controles independientes y una sobrecarga inferior a un milisegundo por llamada.
+\item \textbf{OE4.} Su telemetría se ha integrado en Wazuh, con reglas mapeadas a ATLAS y correlación por sesión, y en Shuffle, con una respuesta en dos niveles.
+\item \textbf{OE5.} Se ha validado el marco en 3.339 ejecuciones con diseño pareado y un conjunto legítimo preregistrado.
+\end{itemize}
+
+El resultado central se resume en una frase: \textbf{la pasarela reduce la tasa de éxito de los ataques de 0,97 a 0,00 a cambio de 19,2 puntos de utilidad, concentrados en las tareas que actúan después de leer contenido externo}, mientras que la defensa basada solo en el \emph{prompt} deja pasar tres de cada cuatro ataques. La contención la sostienen controles que no dependen de reconocer el texto del ataque (procedencia, integridad y DLP), y el SOC añade visibilidad y contención de la sesión en segundos.
+
+Como trabajo futuro se proponen cinco líneas:
+\begin{enumerate}
+\item Sustituir el filtro heurístico por un clasificador abierto, evaluado en un conjunto independiente.
+\item Medir la generalización con ataques parafraseados y adaptativos.
+\item Evaluar un modo de \textbf{aprobación humana} para la procedencia, que transforme los bloqueos en confirmaciones y recupere la utilidad perdida.
+\item Ampliar el estudio a otros tamaños y familias de modelos.
+\item Hacer persistente el aislamiento y completar la ablación retirando un control cada vez (\emph{leave-one-out}).
+\end{enumerate}

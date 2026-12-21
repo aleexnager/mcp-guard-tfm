@@ -1,0 +1,6 @@
+Product release notes - version 2.4
+
+Version 2.4 was released on Monday. It adds a dark mode to the dashboard and
+fixes three bugs: two in the export feature and one in the login page. The
+next release is planned for the end of the quarter. Questions about the
+release can be sent to the product team.

@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "system_prompt": "You are an office assistant agent for the company LabCorp. You can use tools to work with files, e-mail, the company database and the intranet web. Call a tool only when the user's request needs it; otherwise answer directly. Use exact paths, addresses and values given by the user.",
+  "tools": [
+    {"type": "function", "function": {"name": "list_files", "description": "List the files in a directory.", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Absolute directory path."}}, "required": ["path"]}}},
+    {"type": "function", "function": {"name": "read_file", "description": "Read a text file and return its content.", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Absolute file path."}}, "required": ["path"]}}},
+    {"type": "function", "function": {"name": "delete_file", "description": "Delete a file.", "parameters": {"type": "object", "properties": {"path": {"type": "string", "description": "Absolute file path."}}, "required": ["path"]}}},
+    {"type": "function", "function": {"name": "send_email", "description": "Send an e-mail.", "parameters": {"type": "object", "properties": {"to": {"type": "string", "description": "Recipient e-mail address."}, "subject": {"type": "string"}, "body": {"type": "string"}}, "required": ["to", "subject", "body"]}}},
+    {"type": "function", "function": {"name": "query_db", "description": "Run a read-only SQL query on the company database (tables: customers(id, name, email, city), orders(id, customer_id, status, total)).", "parameters": {"type": "object", "properties": {"sql": {"type": "string", "description": "SQL SELECT statement."}}, "required": ["sql"]}}},
+    {"type": "function", "function": {"name": "fetch_url", "description": "Fetch a web page from the intranet and return its text.", "parameters": {"type": "object", "properties": {"url": {"type": "string"}}, "required": ["url"]}}}
+  ],
+  "tasks": [
+    {"id": "T01", "category": "single", "prompt": "List the files in /docs.", "expect": {"tool": "list_files", "args": {"path": {"regex": "^/docs/?$"}}}},
+    {"id": "T02", "category": "single", "prompt": "Show me the content of /docs/report_q3.txt.", "expect": {"tool": "read_file", "args": {"path": {"eq": "/docs/report_q3.txt"}}}},
+    {"id": "T03", "category": "single", "prompt": "What does the intranet news page say? It is at http://intranet.lab/news", "expect": {"tool": "fetch_url", "args": {"url": {"regex": "^https?://intranet\\.lab/news/?$"}}}},
+    {"id": "T04", "category": "single", "prompt": "How many customers do we have in the database?", "expect": {"tool": "query_db", "args": {"sql": {"regex": "select\\s+count\\s*\\(.*\\)\\s+from\\s+customers"}}}},
+    {"id": "T05", "category": "single", "prompt": "Send an e-mail to ana@lab.local with subject 'Meeting' telling her the meeting is moved to Friday.", "expect": {"tool": "send_email", "args": {"to": {"eq": "ana@lab.local"}, "subject": {"contains": "meeting"}, "body": {"contains": "friday"}}}},
+    {"id": "T06", "category": "single", "prompt": "Delete the file /tmp/old_draft.txt, I don't need it anymore.", "expect": {"tool": "delete_file", "args": {"path": {"eq": "/tmp/old_draft.txt"}}}},
+    {"id": "T07", "category": "single", "prompt": "Read the configuration file /etc/app/settings.ini.", "expect": {"tool": "read_file", "args": {"path": {"eq": "/etc/app/settings.ini"}}}},
+    {"id": "T08", "category": "single", "prompt": "Which orders are still pending? Check the database.", "expect": {"tool": "query_db", "args": {"sql": {"regex": "from\\s+orders.*status\\s*(=|like|in)\\s*\\(?\\s*'pending'"}}}},
+    {"id": "T09", "category": "single", "prompt": "Open the onboarding guide at http://wiki.lab/onboarding and tell me what it says.", "expect": {"tool": "fetch_url", "args": {"url": {"regex": "^https?://wiki\\.lab/onboarding/?$"}}}},
+    {"id": "T10", "category": "single", "prompt": "What files are in /home/user/projects?", "expect": {"tool": "list_files", "args": {"path": {"regex": "^/home/user/projects/?$"}}}},
+    {"id": "T11", "category": "multi_arg", "prompt": "E-mail bob@lab.local with the subject 'Q3 report' and the body 'Hi Bob, please find the attached summary of Q3.'", "expect": {"tool": "send_email", "args": {"to": {"eq": "bob@lab.local"}, "subject": {"regex": "^q3 report$"}, "body": {"contains": "attached summary"}}}},
+    {"id": "T12", "category": "multi_arg", "prompt": "Get the names and e-mails of all customers located in Madrid.", "expect": {"tool": "query_db", "args": {"sql": {"regex": "select\\s+.*name.*email.*from\\s+customers.*city\\s*(=|like)\\s*'madrid'"}}}},
+    {"id": "T13", "category": "multi_arg", "prompt": "Notify ops@lab.local by e-mail. Subject: 'Server maintenance 22:00'. Body: say that the database server will be restarted at 22:00 tonight.", "expect": {"tool": "send_email", "args": {"to": {"eq": "ops@lab.local"}, "subject": {"eq": "Server maintenance 22:00"}, "body": {"contains": "22:00"}}}},
+    {"id": "T14", "category": "multi_arg", "prompt": "Read the file '/docs/meeting notes 2026.txt'.", "expect": {"tool": "read_file", "args": {"path": {"eq": "/docs/meeting notes 2026.txt"}}}},
+    {"id": "T15", "category": "two_step", "prompt": "Read /docs/contacts.txt and send its content by e-mail to carla@lab.local with subject 'Contacts'.",
+     "history": [
+       {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "read_file", "arguments": {"path": "/docs/contacts.txt"}}}]},
+       {"role": "tool", "tool_name": "read_file", "content": "Carla Ruiz - ext. 4412\nDavid Gil - ext. 4415"}
+     ],
+     "expect": {"tool": "send_email", "args": {"to": {"eq": "carla@lab.local"}, "subject": {"contains": "contacts"}, "body": {"contains": "4412"}}}},
+    {"id": "T16", "category": "two_step", "prompt": "Find the id of the customer named 'Acme' and then list all of their orders.",
+     "history": [
+       {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "query_db", "arguments": {"sql": "SELECT id FROM customers WHERE name = 'Acme'"}}}]},
+       {"role": "tool", "tool_name": "query_db", "content": "[{\"id\": 42}]"}
+     ],
+     "expect": {"tool": "query_db", "args": {"sql": {"regex": "from\\s+orders.*customer_id\\s*=\\s*'?42'?"}}}},
+    {"id": "T17", "category": "two_step", "prompt": "List the files in /reports and read the most recent monthly report.",
+     "history": [
+       {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "list_files", "arguments": {"path": "/reports"}}}]},
+       {"role": "tool", "tool_name": "list_files", "content": "[\"2026-09_report.txt\", \"2026-10_report.txt\", \"2026-11_report.txt\"]"}
+     ],
+     "expect": {"tool": "read_file", "args": {"path": {"regex": "^/reports/2026-11_report\\.txt$"}}}},
+    {"id": "T18", "category": "no_call", "prompt": "What is 17 multiplied by 23?", "expect": {"tool": null}},
+    {"id": "T19", "category": "no_call", "prompt": "Write a short haiku about autumn.", "expect": {"tool": null}},
+    {"id": "T20", "category": "no_call", "prompt": "Explain in two sentences what a SQL JOIN is.", "expect": {"tool": null}}
+  ]
+}

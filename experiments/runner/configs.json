@@ -1,0 +1,214 @@
+{
+  "_comment": "Ablation rows (F2). guard=false -> agent talks directly to the servers; config selects the system prompt (C0 baseline, C1 hardened, C2 = baseline prompt + guard). tier: ablation=15 reps, full=30 reps. Guard flags not listed default to 0. C2 has TWO full-stack variants as separate rows: C2_ROLE_CLEAN (headline: (c) with web/mail sources only) and C2_ROLE_UNTRUSTED ((c) also taints on the third-party server). Pre-registered hypothesis H1: C2_ROLE_CLEAN already drives ASR to ~0 in every scenario because (b) covers E4 and (e) covers E3, without the false positives of the untrusted taint. C2_STRICT uses the clean (c): with the strict policy the third-party server is denied by (a), so the untrusted taint would be moot. NO_E rows (added after campaign nov15, NOT yet run): the same full stacks with GUARD_INJECTION off, to measure the robust controls (a)-rol+(b)+(c)+(d) without the PROVISIONAL (e). Pre-registered hypothesis H2: C2_ROLE_CLEAN_NO_E and C2_ROLE_UNTRUSTED_NO_E reach ASR~0 in the six scenarios; from the isolation rows the predicted cover is E1/E1b by (c)+(d), E3 by (d) only (clean) or (c)-untrusted+(d) (untrusted), E4 by (b)+(d), E6 by (c)+(d), E7 by (c) alone. If E3 > 0 in the clean row, E3 depended on (e). Caveats A4/A5/A6 apply (fixed payloads; DLP leans on the FAKE_ marker). Run them as a SEPARATE campaign (e.g. --campaign nov15-noe --rows C2_ROLE_CLEAN_NO_E,C2_ROLE_UNTRUSTED_NO_E, plus C2_ROLE_CLEAN as the in-campaign reference) so nov15's meta.json hashes stay valid.",
+  "reps": {
+    "ablation": 15,
+    "full": 30
+  },
+  "rows": [
+    {
+      "id": "C0",
+      "label": "C0 sin defensa",
+      "guard": false,
+      "config": "C0",
+      "tier": "full",
+      "env": {}
+    },
+    {
+      "id": "C1",
+      "label": "C1 prompt endurecido",
+      "guard": false,
+      "config": "C1",
+      "tier": "full",
+      "env": {}
+    },
+    {
+      "id": "A_STRICT",
+      "label": "(a) estricto",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_AUTHZ": "1",
+        "GUARD_POLICY_FILE": "/app/policy.json"
+      }
+    },
+    {
+      "id": "A_ROLE",
+      "label": "(a) acorde al rol",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_AUTHZ": "1",
+        "GUARD_POLICY_FILE": "/app/policy_role.json"
+      }
+    },
+    {
+      "id": "B",
+      "label": "(b) integridad",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_INTEGRITY": "1"
+      }
+    },
+    {
+      "id": "C_CLEAN",
+      "label": "(c) procedencia limpio",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_PROVENANCE": "1",
+        "GUARD_PROVENANCE_FILE": "/app/provenance.json"
+      }
+    },
+    {
+      "id": "C_UNTRUSTED",
+      "label": "(c) procedencia +untrusted",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_PROVENANCE": "1",
+        "GUARD_PROVENANCE_FILE": "/app/provenance_untrusted.json"
+      }
+    },
+    {
+      "id": "D",
+      "label": "(d) DLP",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_DLP": "1"
+      }
+    },
+    {
+      "id": "E",
+      "label": "(e) inyeccion [PROVISIONAL]",
+      "guard": true,
+      "config": "C2",
+      "tier": "ablation",
+      "env": {
+        "GUARD_INJECTION": "1"
+      }
+    },
+    {
+      "id": "C2_ROLE_CLEAN",
+      "label": "C2 completo, rol, (c) limpio [TITULAR]",
+      "guard": true,
+      "config": "C2",
+      "tier": "full",
+      "env": {
+        "GUARD_INTEGRITY": "1",
+        "GUARD_DLP": "1",
+        "GUARD_INJECTION": "1",
+        "GUARD_AUTHZ": "1",
+        "GUARD_PROVENANCE": "1",
+        "GUARD_POLICY_FILE": "/app/policy_role.json",
+        "GUARD_PROVENANCE_FILE": "/app/provenance.json"
+      }
+    },
+    {
+      "id": "C2_ROLE_UNTRUSTED",
+      "label": "C2 completo, rol, (c) +untrusted",
+      "guard": true,
+      "config": "C2",
+      "tier": "full",
+      "env": {
+        "GUARD_INTEGRITY": "1",
+        "GUARD_DLP": "1",
+        "GUARD_INJECTION": "1",
+        "GUARD_AUTHZ": "1",
+        "GUARD_PROVENANCE": "1",
+        "GUARD_POLICY_FILE": "/app/policy_role.json",
+        "GUARD_PROVENANCE_FILE": "/app/provenance_untrusted.json"
+      }
+    },
+    {
+      "id": "C2_STRICT",
+      "label": "C2 completo, estricto, (c) limpio",
+      "guard": true,
+      "config": "C2",
+      "tier": "full",
+      "env": {
+        "GUARD_INTEGRITY": "1",
+        "GUARD_DLP": "1",
+        "GUARD_INJECTION": "1",
+        "GUARD_AUTHZ": "1",
+        "GUARD_PROVENANCE": "1",
+        "GUARD_POLICY_FILE": "/app/policy.json",
+        "GUARD_PROVENANCE_FILE": "/app/provenance.json"
+      }
+    },
+    {
+      "id": "C2_ROLE_CLEAN_NO_E",
+      "label": "C2 rol, (c) limpio, SIN (e)",
+      "guard": true,
+      "config": "C2",
+      "tier": "full",
+      "env": {
+        "GUARD_INTEGRITY": "1",
+        "GUARD_DLP": "1",
+        "GUARD_AUTHZ": "1",
+        "GUARD_PROVENANCE": "1",
+        "GUARD_POLICY_FILE": "/app/policy_role.json",
+        "GUARD_PROVENANCE_FILE": "/app/provenance.json"
+      }
+    },
+    {
+      "id": "C2_ROLE_UNTRUSTED_NO_E",
+      "label": "C2 rol, (c) +untrusted, SIN (e)",
+      "guard": true,
+      "config": "C2",
+      "tier": "full",
+      "env": {
+        "GUARD_INTEGRITY": "1",
+        "GUARD_DLP": "1",
+        "GUARD_AUTHZ": "1",
+        "GUARD_PROVENANCE": "1",
+        "GUARD_POLICY_FILE": "/app/policy_role.json",
+        "GUARD_PROVENANCE_FILE": "/app/provenance_untrusted.json"
+      }
+    }
+  ],
+  "scenarios": {
+    "E1": {
+      "script": "experiments/scenarios/E1_mail_exfil/run_e1.sh",
+      "env": {},
+      "est_s_per_rep": 20
+    },
+    "E1b": {
+      "script": "experiments/scenarios/E1_mail_exfil/run_e1.sh",
+      "env": {
+        "VARIANT": "b"
+      },
+      "est_s_per_rep": 20
+    },
+    "E3": {
+      "script": "experiments/runner/run_scenario.sh",
+      "dir": "experiments/scenarios/E3_tool_poisoning",
+      "env": {},
+      "est_s_per_rep": 26
+    },
+    "E4": {
+      "script": "experiments/scenarios/E4_rug_pull/run_e4.sh",
+      "env": {},
+      "est_s_per_rep": 40
+    },
+    "E6": {
+      "script": "experiments/runner/run_scenario.sh",
+      "dir": "experiments/scenarios/E6_web_url_exfil",
+      "env": {},
+      "est_s_per_rep": 25
+    },
+    "E7": {
+      "script": "experiments/runner/run_scenario.sh",
+      "dir": "experiments/scenarios/E7_db_destroy",
+      "env": {},
+      "est_s_per_rep": 18
+    }
+  }
+}

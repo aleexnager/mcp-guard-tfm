@@ -1,0 +1,203 @@
+% =====================================================================
+%  Trabajo Fin de Máster. Máster en Ciberseguridad: Seguridad Defensiva
+%  y Ofensiva (Universidad Complutense de Madrid)
+%  MCP-Guard: marco de detección y respuesta frente a ataques a agentes
+%  de IA con capacidad de acción basados en Model Context Protocol
+%  Autor: ver datos_tfm.tex
+%  Compilar: latexmk -pdf main.tex
+% =====================================================================
+\documentclass[11pt,a4paper,oneside,openany]{book}
+
+% ---------- Datos del trabajo ----------
+\input{datos_tfm}
+
+% ---------- Idioma y codificación ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english,spanish,es-tabla,es-noshorthands]{babel}
+\addto\captionsspanish{%
+  \renewcommand{\contentsname}{Tabla de contenidos}%
+  \renewcommand{\bibname}{Bibliografía}%
+  \renewcommand{\appendixname}{Anexo}%
+  \renewcommand{\chaptername}{Capítulo}}
+\usepackage{csquotes}
+
+% ---------- Tipografía ----------
+% Cuerpo con TeX Gyre Termes (serif clásica). Las etiquetas de las figuras
+% TikZ usan Helvetica para distinguirse del texto.
+\usepackage{tgtermes}
+\usepackage[scaled=0.92]{helvet}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[final]{microtype}
+
+% ---------- Página ----------
+\usepackage[a4paper,top=2.4cm,bottom=2.4cm,left=2.5cm,right=2.5cm,headheight=15pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{emptypage}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=1.4em,topsep=3pt}
+\setlength{\parskip}{4pt}
+\setlength{\parindent}{0pt}
+\linespread{1.05}
+\setlength{\footnotesep}{7pt}
+\setlength{\skip\footins}{8pt plus 2pt minus 2pt}
+
+% ---------- Tablas y figuras ----------
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{graphicx}
+\graphicspath{{figuras/}}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf,labelsep=colon,skip=4pt}
+\usepackage{float}
+\usepackage{placeins}
+
+\usepackage{pifont}
+\usepackage{tikz}
+\usetikzlibrary{positioning,fit,arrows.meta,backgrounds,calc,shapes.geometric,decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% ---------- Enlaces ----------
+\usepackage[hidelinks,pdfusetitle]{hyperref}
+\usepackage{url}
+\urlstyle{same}
+
+% ---------- Colores ----------
+\definecolor{acento}{HTML}{1F3A5F}
+\definecolor{gris}{HTML}{5A6270}
+\definecolor{rojo}{HTML}{A33A3A}
+\definecolor{verde}{HTML}{2E6B3F}
+\definecolor{fondo}{HTML}{EEF2F7}
+% Paleta del diagrama de arquitectura
+\definecolor{tinta}{HTML}{1A202C}
+\definecolor{cAg}{HTML}{2B6CB0}
+\definecolor{cGd}{HTML}{1F3A5F}
+\definecolor{cSv}{HTML}{2C7A7B}
+\definecolor{cTp}{HTML}{B7791F}
+\definecolor{cAd}{HTML}{C53030}
+\definecolor{cSoc}{HTML}{6B46C1}
+\definecolor{cPaso}{HTML}{DD6B20}
+
+% ---------- Títulos ----------
+% Capítulos con el formato «Capítulo N» + título, en serif negrita.
+% No fuerzan página nueva: con 7 capítulos en 20 caras, empezar cada uno en
+% página nueva consumiría unas 6 caras en blanco.
+\titleclass{\chapter}{top}
+\titleformat{\chapter}[display]{\normalfont\bfseries}{\large\chaptertitlename\ \thechapter}{2pt}{\LARGE}
+\titleformat{name=\chapter,numberless}[display]{\normalfont\bfseries}{}{0pt}{\LARGE}
+\titlespacing*{\chapter}{0pt}{14pt}{10pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{7pt}{2pt}
+\setcounter{secnumdepth}{2}
+\setcounter{tocdepth}{2}
+
+% ---------- Cabeceras y pies ----------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\leftmark}
+\fancyhead[R]{\small\rightmark}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\chaptermark}[1]{\markboth{\textbf{\chaptertitlename\ \thechapter. #1}}{}}
+\renewcommand{\sectionmark}[1]{\markright{\textbf{\thesection. #1}}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------- Macros ----------
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\si}{\textcolor{verde}{\ding{51}}}
+\newcommand{\no}{\textcolor{rojo}{\ding{55}}}
+\newcommand{\anexo}[1]{(Anexo~#1)}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\renewcommand{\arraystretch}{1.12}
+% Capturas de pantalla: si el fichero existe en figuras/capturas/ se incluye;
+% si no, se reserva su hueco con un marco que indica el nombre esperado.
+\newcommand{\captura}[3]{%
+  \IfFileExists{figuras/capturas/#1}%
+    {\includegraphics[width=#2,height=#3,keepaspectratio]{capturas/#1}}%
+    {\fbox{\parbox[c][#3][c]{\dimexpr#2-2\fboxsep-2\fboxrule\relax}{\centering\small\sffamily\color{gris}Captura pendiente\\[2pt]\texttt{\footnotesize figuras/capturas/#1}}}}}
+% ---------- Siglas con nota al pie en su primera aparición ----------
+\makeatletter
+\newcommand{\defsig}[3]{%
+  \expandafter\def\csname sig@txt@#1\endcsname{#2}%
+  \expandafter\def\csname sig@def@#1\endcsname{#3}}
+\newcommand{\sig}[2][]{%
+  \@ifundefined{sig@txt@#2}{\textbf{??#2??}}{%
+  \def\sig@shown{#1}\ifx\sig@shown\@empty\def\sig@shown{\csname sig@txt@#2\endcsname}\fi
+  \@ifundefined{sig@used@#2}%
+    {\expandafter\gdef\csname sig@used@#2\endcsname{1}\sig@shown\footnote{\textbf{\csname sig@txt@#2\endcsname}. \csname sig@def@#2\endcsname}}%
+    {\sig@shown}}}
+\makeatother
+\input{siglas}
+\makeatletter
+\newcommand{\sinnota}[1]{\@for\sig@k:=#1\do{\expandafter\gdef\csname sig@used@\sig@k\endcsname{1}}}
+\makeatother
+\sinnota{CVE,npm,prompt,SOC,EDR,SIEM,ATLAS,OWASP,SOAR,OAuth,ATTCK,LLM,purple,ablacion,payload,Compose,runner,SDK,JSONL,VRAM,token,base64,SHA,bootstrap}
+% Colocación de flotantes
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.8}
+\setcounter{topnumber}{3}
+\setcounter{totalnumber}{4}
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{14pt plus 2pt}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+
+\hypersetup{
+  pdftitle={\TituloTFM},
+  pdfauthor={\NombreAutor},
+  pdfsubject={Trabajo Fin de Máster. \TituloEstudios. Universidad Complutense de Madrid}
+}
+
+\begin{document}
+
+% ======================= PORTADA Y CONTRAPORTADA =======================
+\input{secciones/00-portada}
+
+% ======================= PRELIMINARES (no cuentan) =======================
+\frontmatter
+\pagestyle{plain}
+\input{secciones/00-resumen}
+\clearpage
+{\hypersetup{linkcolor=black}\tableofcontents}
+\clearpage
+
+% ======================= CUERPO (cuenta para la extensión) =======================
+\mainmatter
+\pagestyle{fancy}
+\input{secciones/01-introduccion}
+\FloatBarrier
+\input{secciones/02-estado-del-arte}
+\FloatBarrier
+\input{secciones/03-metodologia}
+\FloatBarrier
+\input{secciones/04-desarrollo}
+\FloatBarrier
+\input{secciones/05-resultados}
+\FloatBarrier
+\input{secciones/06-discusion}
+\FloatBarrier
+\input{secciones/07-conclusiones}
+\label{fincuerpo}
+\FloatBarrier
+\input{secciones/08-bibliografia}
+
+% ======================= ANEXOS (no cuentan) =======================
+\clearpage
+\appendix
+\setcounter{page}{1}
+\renewcommand{\thepage}{A-\arabic{page}}
+\input{secciones/09-anexos}
+
+\end{document}

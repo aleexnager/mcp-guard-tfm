@@ -1,0 +1,43 @@
+\chapter{Introducción}\label{sec:intro}
+
+\section{Motivación y necesidad}
+
+Las organizaciones están pasando de usar asistentes conversacionales a desplegar \emph{agentes} de IA con capacidad de acción: sistemas en los que un modelo de lenguaje decide qué herramientas invocar (leer el correo, consultar una base de datos, descargar una página web, enviar un mensaje) y encadena esas acciones para cumplir una tarea. El estándar que se ha consolidado para conectar agentes con herramientas es \sig{MCP}, un protocolo abierto cliente-servidor cuya especificación vigente es la versión 2026-07-28~\cite{mcp}.
+
+Esta capacidad de acción cambia la naturaleza del riesgo. Un modelo de lenguaje no distingue de forma fiable entre las instrucciones de su usuario y los datos que procesa. Por eso un adversario puede esconder instrucciones en un contenido que el agente vaya a leer, lo que se conoce como \emph{inyección indirecta de instrucciones}~\cite{greshake}. En un asistente conversacional, el daño se limita a una respuesta incorrecta. En un agente, la consecuencia es una \textbf{acción}: exfiltración de datos, envío de mensajes en nombre del usuario o borrado de información. No es un riesgo teórico. En 2025 se documentaron una exfiltración sin interacción del usuario en Microsoft 365 Copilot (EchoLeak, \sig[CVE-2025-32711]{CVE})~\cite{echoleak}, el primer servidor MCP malicioso distribuido por \sig{npm} y la inserción de un \sig{prompt} destructivo en la cadena de suministro de un asistente de programación (CVE-2025-8217).
+
+Para un \sig{SOC}, este escenario es especialmente difícil. Las acciones del agente son llamadas legítimas a API, hechas con credenciales autorizadas y sin \emph{malware}. El \sig{EDR} no ve nada anómalo y el \sig{SIEM} no recibe telemetría del plano que une al agente con sus herramientas. Además, las defensas propuestas hasta ahora se centran sobre todo en el propio modelo y se evalúan midiendo solo si el ataque tiene éxito, rara vez su coste en utilidad o su integración con las operaciones de seguridad.
+
+\section{Objetivos y alcance}
+
+El \textbf{objetivo general} es diseñar, implementar y validar en un laboratorio controlado un marco de detección y respuesta frente a ataques a agentes de IA basados en MCP. El marco debe integrar la telemetría del agente en un SOC construido con herramientas de código abierto y medir tanto su eficacia como su coste. Se concreta en cinco objetivos específicos:
+
+\begin{itemize}
+\item \textbf{OE1.} Construir un catálogo de escenarios de ataque contra agentes MCP, derivado de un modelo de amenazas y mapeado a \sig{ATLAS} y \sig{OWASP}.
+\item \textbf{OE2.} Desplegar un laboratorio reproducible con un modelo local, un agente, servidores MCP e infraestructura atacante simulada.
+\item \textbf{OE3.} Desarrollar \textbf{MCP-Guard}, una pasarela que intercepte las comunicaciones entre el agente y sus herramientas y aplique controles de seguridad.
+\item \textbf{OE4.} Integrar su telemetría en \sig{Wazuh} y automatizar la respuesta con \sig{Shuffle}, que actúan respectivamente como SIEM y como \sig{SOAR}.
+\item \textbf{OE5.} Validar el marco experimentalmente frente a una línea base sin defensa y frente a una defensa basada solo en el \emph{prompt}.
+\end{itemize}
+
+\textbf{Alcance.} Todos los ataques se ejecutan exclusivamente en un laboratorio local aislado, con datos ficticios (marcados \code{FAKE\_}) y sin interactuar con servicios, modelos ni repositorios de terceros.
+
+\section{Contribuciones}
+
+\begin{itemize}
+\item Un \textbf{modelo de amenazas} del agente, con una regla de priorización por riesgo y cobertura.
+\item \textbf{MCP-Guard}, una pasarela con cinco controles independientes, entre ellos un seguimiento de la procedencia con sensibilidad por operación y una prevención de fugas independiente del destino.
+\item Una \textbf{integración con el SOC}: reglas mapeadas a ATLAS, correlación por sesión y respuesta automatizada en dos niveles.
+\item Una \textbf{evaluación experimental} que mide eficacia, falsos positivos, utilidad, latencia y tiempos de detección y respuesta.
+\end{itemize}
+
+\section{Estructura de la memoria}
+
+La memoria sigue el mismo recorrido que la práctica: qué hay que defender, cómo se ha construido la defensa y cómo se ha demostrado que funciona.
+\begin{itemize}
+\item El capítulo~\ref{sec:estado} presenta el contexto: cómo funcionan los agentes MCP, qué ataques sufren y qué defensas existen.
+\item El capítulo~\ref{sec:metodologia} explica el método y lo aplica: modela las amenazas y selecciona los escenarios de ataque.
+\item El capítulo~\ref{sec:desarrollo} describe lo construido: el laboratorio, la pasarela MCP-Guard y su integración con el SOC.
+\item El capítulo~\ref{sec:resultados} valida el marco: primero explica cómo se mide y después presenta los resultados.
+\item El capítulo~\ref{sec:analisis} interpreta esos resultados, sus límites y su impacto, y el capítulo~\ref{sec:conclusiones} cierra con las conclusiones.
+\end{itemize}

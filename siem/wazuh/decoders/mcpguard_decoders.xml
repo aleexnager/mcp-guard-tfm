@@ -1,0 +1,19 @@
+<!--
+  MCP-Guard decoders (OE4). The guard writes one JSON object per line, schema mcpguard.events/v1 (ADR-012).
+  `guard_decision` events carry (envelope) session_id = the AGENT's session, run{scenario,task_id,rep,config},
+  seq, and (event) decision, control, reason, server, tool, rule_id, duration_ms, method, guard_instance,
+  detail{...}. No detection rules or ATLAS mapping yet (next session).
+
+  Why a CHILD of `json`: the stock ruleset ships a generic `json` decoder (JSON_Decoder) that is evaluated before
+  user decoders and would claim every JSON line. This child of `json` re-labels the event as `mcpguard`
+  (use_own_name) so rules can say <decoded_as>mcpguard</decoded_as> without colliding with other JSON sources, and
+  runs JSON_Decoder itself (a child does not inherit the parent's plugin output) to flatten the fields to data.*.
+  The prematch ignores whitespace: with `log_format json` the logcollector hands analysisd the line COMPACTED
+  (`"schema":"mcpguard..."`), unlike the guard's own `"schema": "..."` output.
+-->
+<decoder name="mcpguard">
+  <parent>json</parent>
+  <use_own_name>true</use_own_name>
+  <prematch type="pcre2">"schema"\s*:\s*"mcpguard\.events/v1"</prematch>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+</decoder>

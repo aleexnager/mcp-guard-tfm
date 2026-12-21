@@ -1,0 +1,8 @@
+hosts:
+  - 1513629884013:
+      url: "https://wazuh.manager"
+      port: 55000
+      username: wazuh-wui
+      # Credencial por defecto pública de wazuh-docker. Válida solo en el laboratorio aislado. Ver ADR-022.
+      password: "MyS3cr37P450r.*-"
+      run_as: true

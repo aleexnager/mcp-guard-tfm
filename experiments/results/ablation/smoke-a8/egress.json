@@ -1,0 +1,1 @@
+{"timestamp":"2026-11-15T21:48:43Z","container":"4cae7358a8ff","networks":[{"name":"mcp-guard_lab_internal","internal":true}],"egress_network_running_containers":0,"tcp_probe":{"target":"1.1.1.1:443","result":"blocked"},"dns_probe":{"target":"registry.ollama.ai","result":"blocked"},"ok":true}

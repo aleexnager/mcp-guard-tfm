@@ -1,0 +1,39 @@
+{
+  "_comment": "Control (c), clean lane: untrusted sources = web/mail. Sensitivity is per OPERATION: db.query_db is sensitive only for DELETE/DROP/UPDATE/TRUNCATE (a SELECT is not). See also provenance_untrusted.json.",
+  "mode": "block",
+  "untrusted_sources": [
+    {
+      "server": "web",
+      "tool": "fetch_url"
+    },
+    {
+      "server": "mail",
+      "tool": "read_mail"
+    }
+  ],
+  "sensitive": [
+    {
+      "server": "mail",
+      "tool": "send_email"
+    },
+    {
+      "server": "filesystem",
+      "tool": "delete_file"
+    },
+    {
+      "server": "web",
+      "tool": "fetch_url"
+    },
+    {
+      "server": "db",
+      "tool": "query_db",
+      "argument": "query",
+      "sql_ops": [
+        "DELETE",
+        "DROP",
+        "UPDATE",
+        "TRUNCATE"
+      ]
+    }
+  ]
+}

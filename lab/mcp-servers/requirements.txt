@@ -1,0 +1,7 @@
+# Pinned for all lab MCP servers (ADR-011). Verified 2026-11-14.
+mcp==2.3.0
+httpx==0.28.1
+pydantic==2.14.3
+anyio==4.16.0
+starlette==1.10.0
+uvicorn==0.54.0

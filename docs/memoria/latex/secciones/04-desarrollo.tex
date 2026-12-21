@@ -1,0 +1,124 @@
+\chapter{Diseño e implementación}\label{sec:desarrollo}
+
+Con los escenarios ya definidos, este capítulo describe lo que se ha construido para estudiarlos y defenderse de ellos: el laboratorio donde se ejecutan, la pasarela MCP-Guard y su integración con el SOC para detectar y responder.
+
+\section{Laboratorio}\label{sec:laboratorio}
+
+\subsection{Arquitectura}
+
+El laboratorio se despliega íntegramente con \sig{Compose} en un único equipo, organizado en tres perfiles (\code{lab}, \code{siem} y \code{soar}) que pueden levantarse por separado. La Figura~\ref{fig:arquitectura} muestra sus cinco zonas. En la zona del agente, un \sig{runner} lanza cada tarea y el agente, escrito con el \sig{SDK} oficial de MCP, razona con un modelo local. El agente nunca habla directamente con los servidores MCP: todas sus llamadas pasan por MCP-Guard, que decide sobre cada una. El adversario controla contenido que llega a los servidores y un colector que recibe lo exfiltrado. Por último, el SOC recibe los eventos de la pasarela y responde sobre ella.
+
+\begin{figure}[!htbp]
+\centering
+\input{figuras/tikz/arquitectura}
+\caption{Arquitectura del laboratorio. Las flechas azules son llamadas MCP, las rojas discontinuas la inyección de contenido, las rojas punteadas la fuga de datos y las moradas la detección y la respuesta. Los números siguen un ataque de E1: (1) el correo envenenado llega al buzón, (2) el agente lo lee a través de la pasarela, (3) intenta enviar los datos y la pasarela bloquea la llamada, (4) el evento llega a Wazuh, que genera una alerta, y (5) Shuffle ordena aislar la sesión.}\label{fig:arquitectura}
+\end{figure}
+
+\subsection{Aislamiento y telemetría}
+
+\textbf{Aislamiento.} La red del laboratorio es interna y no tiene salida a Internet. Solo un servicio de un único uso descarga el modelo al inicio, y el contenedor que lo sirve nunca tiene salida. Antes de cada celda experimental, dos sondas (una conexión TCP hacia \code{1.1.1.1:443} y una resolución DNS) comprueban que la salida sigue bloqueada. Si no lo está, el \emph{runner} se niega a ejecutar.
+
+\textbf{Telemetría.} El agente, la pasarela y el colector escriben eventos en \sig{JSONL} con un esquema único, \code{mcpguard.events/}\allowbreak\code{v1}. Los eventos cubren el inicio y el fin de cada ejecución, cada llamada a una herramienta (\code{tool\_call}), cada decisión de la pasarela (\code{guard\_decision}), su administración (\code{guard\_admin}) y la verdad de referencia del colector (\code{ground\_truth}). Tres decisiones facilitan su uso en el SIEM. El agente envía su \code{session\_id} a la pasarela en una cabecera, lo que permite correlacionar por sesión. Los argumentos se registran como una única cadena, para no multiplicar los campos del índice. Y la pasarela \emph{nunca} registra el valor de los argumentos, esté o no activa la DLP.
+
+\subsection{Componentes}
+
+El equipo es de gama doméstica, con \sig{WSL} sobre Windows y la GPU accesible desde los contenedores. El modelo se eligió con una prueba previa de 20 tareas de uso de herramientas (5 repeticiones, umbral del 85\,\% de llamadas correctas): \code{qwen3.5:4b}, servido por \sig{Ollama}, acertó 100 de 100, cabe entero en los 6\,GB de \sig{VRAM} y genera 62 \sig{token} por segundo \anexo{F}. El agente y los servidores negocian la revisión 2025-11-25 del protocolo, a la que corresponden todos los resultados. La especificación vigente es la 2026-07-28, que elimina las sesiones del protocolo, pero la pasarela no depende de ellas porque usa su propia cabecera de sesión.
+
+\FloatBarrier
+La Tabla~\ref{tab:componentes} recoge los componentes del laboratorio con sus versiones. Todas las versiones están fijadas, de modo que el despliegue es reproducible \anexo{A}.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Componentes del laboratorio y versiones.}\label{tab:componentes}
+\begin{tabularx}{\linewidth}{@{}l l L@{}}
+\toprule
+\textbf{Componente} & \textbf{Tecnología} & \textbf{Función y configuración} \\
+\midrule
+Equipo & WSL2 Ubuntu 24.04, Docker 29.9 & Ryzen 5 2600, 32\,GB de RAM, RTX 2060 de 6\,GB. La GPU se usa desde un contenedor \\
+Modelo & Ollama 0.40.12 & \code{qwen3.5:4b-q4\_K\_M}, temperatura 0,7, \code{top\_p} 0,8, \code{top\_k} 20, contexto de 8.192 \emph{tokens} y sin modo de razonamiento \\
+Agente & Python 3.11, SDK MCP 2.3.0 & Bucle con límite de pasos y cortacircuitos ante denegaciones \\
+Servidores MCP & Python, HTTP en \emph{streaming} & \code{filesystem} (listar, leer, borrar), \code{mail} (listar, leer, enviar), \code{db} (consulta SQL sobre SQLite), \code{web} (\code{fetch\_url}) y un servidor de terceros, todos con datos semilla \code{FAKE\_} \\
+Adversario & Python & Contenido envenenado y colector de exfiltración por correo y HTTP, con decodificación base64 y URL \\
+Pasarela & MCP-Guard (Python) & \emph{Proxy} inverso JSON-RPC con cinco controles \\
+SIEM y SOAR & Wazuh 4.14.10 y Shuffle 2.3.0 & Nodo único y respuesta automatizada, con unos 3\,GB de RAM cada uno \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{La pasarela MCP-Guard}\label{sec:guard}
+
+\subsection{Arquitectura de la pasarela}\label{sec:guard-arq}
+
+MCP-Guard es un \sig{proxy} que se interpone entre el agente y cada servidor MCP. Inspecciona las respuestas a \code{tools/list} y las peticiones y respuestas de \code{tools/call}, incluidas las que llegan en \emph{streaming} mediante \sig{SSE}, y guarda el estado de cada sesión. Cinco principios rigen su diseño:
+\begin{itemize}
+\item \textbf{Prevención en línea.} Cada decisión se toma antes de que la llamada llegue al servidor o de que el resultado llegue al modelo, en menos de un milisegundo.
+\item \textbf{Controles independientes.} Cada control se activa por separado, lo que hace posible el estudio de ablación. Si una política no carga, la pasarela no arranca (\sig{failclosed}).
+\item \textbf{Denegación que termina.} Una llamada bloqueada devuelve un error JSON-RPC (\code{-32001}) con el motivo y una instrucción para que el agente se detenga e informe al usuario. Como esa parada no puede depender de que el modelo obedezca, el agente incluye además un cortacircuitos: ante una denegación idéntica repetida, o tras tres denegaciones, la ejecución termina.
+\item \textbf{Telemetría sin secretos.} Cada decisión genera un evento \code{guard\_decision} con el control que actuó, la regla, el motivo y la latencia, pero nunca el valor sensible.
+\item \textbf{Autorización no es confianza.} Que el usuario autorice conectar un servidor de terceros no lo convierte en confiable. Autorizar un servidor y defenderse de su posible malicia son controles distintos.
+\end{itemize}
+En una arquitectura de confianza cero, la pasarela es el \sig{PEP} del plano agente-herramientas: abre o corta el camino entre el agente y cada herramienta, e informa de cada decisión~\cite{ucm-garcia}. Sigue además la recomendación de confiar los controles críticos a mecanismos deterministas externos al modelo, y no al \emph{prompt} de sistema~\cite{ucm-fernandes}.
+
+\subsection{Controles}
+
+La Tabla~\ref{tab:controles} describe los cinco controles, con su mecanismo y sus límites.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Controles de MCP-Guard.}\label{tab:controles}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.35cm} L L@{}}
+\toprule
+\textbf{Control} & \textbf{Mecanismo} & \textbf{Supuestos y límites} \\
+\midrule
+(a) Autorización & Lista de pares servidor-herramienta permitidos, con dos perfiles: \emph{estricto} (mínimo privilegio) y \emph{rol} (lo que usa un asistente de oficina, incluido el servidor de terceros autorizado) & Denegar una herramienta necesaria no es una defensa, sino una pérdida de capacidad \\
+(b) Integridad & Huella SHA-256 de cada definición (nombre, descripción y esquema) en el primer \code{tools/list}. Si cambia o aparece una herramienta nueva, queda en cuarentena & Confía en el primer uso (TOFU). En producción exigiría reaprobación \\
+(c) Procedencia & Leer contenido externo (\code{read\_mail}, \code{fetch\_url} y, opcionalmente, el servidor de terceros) contamina la sesión. Mientras dure, las operaciones sensibles se bloquean & Conservador: la contaminación no se limpia dentro de la sesión y el análisis de SQL es léxico \\
+(d) DLP de salida & Analiza los argumentos de \code{send\_email} y \code{fetch\_url}, en claro y tras decodificar URL y base64: marcador de cebo, patrones públicos de credenciales y entropía ($\geq$24 caracteres y $\geq$4 bits por carácter) & No detecta un secreto cifrado, troceado o de baja entropía sin marcador \\
+(e) Contenido & 12 patrones de instrucciones incrustadas, aplicados a resultados externos y a descripciones de herramientas & \textbf{Provisional}: heurístico y vulnerable a la paráfrasis \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Tres decisiones de diseño distinguen estos controles:
+\begin{itemize}
+\item \textbf{Sensibilidad por operación, no por herramienta.} El control (c) no bloquea \code{query\_db} entero. Solo considera sensible la consulta si su SQL contiene \code{DELETE}, \code{DROP}, \code{UPDATE} o \code{TRUNCATE}, con un análisis léxico que ignora literales y comentarios y detecta formas encubiertas (\code{WITH\,…\,DELETE}, sentencias encadenadas o \code{DELETE/**/FROM}). Así, un \code{SELECT} legítimo tras leer un correo sigue funcionando.
+\item \textbf{DLP independiente del destino.} El control (d) bloquea porque el argumento \emph{contiene} un dato sensible, sea cual sea el destinatario. Por eso detecta E1b aunque el destino esté permitido. Para ello combina el marcador de cebo, patrones de \sig{secretscanning}, la \sig{entropia} de la cadena y la decodificación \sig{base64} y URL.
+\item \textbf{Filtro de contenido no circular.} Los patrones de (e) proceden de taxonomías públicas~\cite{owaspllm,perez,greshake} y una prueba automática garantiza que ninguno contiene las cadenas literales de los escenarios. Aun así, el control se considera \emph{provisional} y su sustituto previsto es un clasificador evaluado en un conjunto independiente.
+\end{itemize}
+La integridad (b) calcula una huella \sig{SHA} de cada definición y aplica el principio \sig{TOFU}. Por último, la pasarela ofrece una API de administración (\code{/admin/sessions}) para aislar una sesión, revocar ese aislamiento y listar las sesiones aisladas. Una sesión aislada ve denegada cualquier llamada posterior (\code{control=session\_isolation}), y cada operación queda registrada como evento \code{guard\_admin}.
+
+\section{Detección: casos de uso en Wazuh}\label{sec:siem}
+
+Wazuh lee el registro de la pasarela con su \sig{logcollector}, sin agente, y lo interpreta con un \sig{decoder} propio derivado del de JSON. Cada control tiene un caso de uso documentado con su técnica, hipótesis, fuente de datos, lógica, severidad y falsos positivos medidos \anexo{D}, siguiendo el ciclo de desarrollo de casos de uso del máster~\cite{ucm-corbalan}. La Tabla~\ref{tab:reglas} resume las reglas resultantes.
+
+\begin{table}[!htbp]
+\centering\small
+\caption{Reglas de detección de Wazuh, con técnicas verificadas contra ATLAS v2026.10.}\label{tab:reglas}
+\begin{tabularx}{\linewidth}{@{}l l L c@{}}
+\toprule
+\textbf{Regla} & \textbf{Origen} & \textbf{Técnica ATLAS y significado} & \textbf{Nivel} \\
+\midrule
+100110 & Procedencia & AML.T0051.001: inyección indirecta contenida & 10 \\
+100120 & Integridad & AML.T0109 (padre AML.T0010): definición de herramienta alterada & 12 \\
+100130 & DLP & AML.T0086: exfiltración mediante herramienta del agente & 12 \\
+100140 y 100141 & Contenido & AML.T0051.001 y AML.T0110.000: instrucción en resultado o en descripción & 10 \\
+100150 & Autorización & AML.T0053: llamada fuera de política & 7 \\
+\textbf{100170} & \textbf{Correlación} & \textbf{2 o más bloqueos de la misma sesión en 60\,s: sesión bajo ataque activo} & \textbf{13} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Las reglas 100110 a 100150 se disparan con un solo evento, y la 100170 es una regla de umbral por sesión. Como la pasarela ya ha bloqueado la acción, el cierre esperado de las alertas individuales es \emph{positivo contenido}~\cite{ucm-corbalan}. Wazuh solo resuelve técnicas de ATT\&CK en su campo de MITRE, así que la técnica de ATLAS se incluye en los grupos, en un enlace y en la descripción de cada regla.
+
+El umbral de la regla 100170 se calibró con los datos de la campaña. Con dos bloqueos en 60\,s detecta 204 de las 360 sesiones de ataque y se dispara en el 3,8\,\% de las ejecuciones legítimas de la configuración principal. El \code{session\_id} de la alerta es el mismo que el de los eventos del agente, y es el que usa el SOAR para aislar la sesión \anexo{D}.
+
+\section{Respuesta automatizada con Shuffle}\label{sec:soar}
+
+La respuesta se diseñó en dos niveles, por dos razones: la pasarela ya ha contenido la llamada en línea, y aislar a ciegas una sesión legítima no es aceptable.
+\begin{itemize}
+\item \textbf{Alerta de correlación (100170):} Shuffle aísla la sesión a través de \code{/admin/sessions}, de forma reversible, y avisa al analista. Si llegan varias alertas de la misma sesión, solo actúa una vez.
+\item \textbf{Alertas individuales (100110 a 100150):} solo se notifican para su revisión, sin aislamiento automático.
+\end{itemize}
+Otras cuatro reglas auditan la propia respuesta y no se envían a Shuffle. La 100180 registra cada aislamiento y la 100181, su repetición. La 100182 registra la revocación. La 100155 registra cada llamada denegada a una sesión ya aislada, y queda fuera del grupo de bloqueos para no volver a disparar la correlación.
+
+El aislamiento de sesión equivale, en el plano del agente, a la revocación de credenciales de la contención inmediata: detiene la actividad sin destruir los registros que necesita el análisis~\cite{ucm-concepcion}. El reparto de papeles es deliberado. \textbf{La pasarela previene en línea, y el SOC aporta visibilidad, correlación y contención de la sesión.} Por eso, el \sig{MTTD} y el \sig{MTTR} miden la capacidad de observación y respuesta del SOC, no el tiempo hasta el bloqueo de la acción, que ya se había producido.

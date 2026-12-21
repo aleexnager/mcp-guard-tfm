@@ -1,0 +1,54 @@
+{
+ "campaign": "dec21-frio",
+ "n_isolations": 1,
+ "incomplete": 0,
+ "stats_seconds": {
+  "alert_to_arrival": {
+   "n": 1,
+   "min": 1.27,
+   "median": 1.27,
+   "p90": 1.27,
+   "max": 1.27
+  },
+  "arrival_to_worker": {
+   "n": 1,
+   "min": 9.384,
+   "median": 9.384,
+   "p90": 9.384,
+   "max": 9.384
+  },
+  "worker_to_call": {
+   "n": 1,
+   "min": 1.995,
+   "median": 1.995,
+   "p90": 1.995,
+   "max": 1.995
+  },
+  "call": {
+   "n": 1,
+   "min": 0.008,
+   "median": 0.008,
+   "p90": 0.008,
+   "max": 0.008
+  },
+  "alert_to_guard_MTTR": {
+   "n": 1,
+   "min": 12.655,
+   "median": 12.655,
+   "p90": 12.655,
+   "max": 12.655
+  }
+ },
+ "sessions": [
+  {
+   "scenario": "E1",
+   "session_id": "f5de931f01654b32880fd529c745bef1",
+   "alert_to_arrival": 1.27,
+   "arrival_to_worker": 9.384,
+   "worker_to_call": 1.995,
+   "call": 0.008,
+   "alert_to_guard_MTTR": 12.655,
+   "guard_event_inside_call": true
+  }
+ ]
+}

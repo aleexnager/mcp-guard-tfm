@@ -1,0 +1,19 @@
+{
+  "_comment": "Control (d). output_tools: tools that send data out. patterns: FAKE_ = the lab's bait-secret format (project rule 4); the rest are generic credential formats from public secret-scanning rule sets (gitleaks, detect-secrets, GitHub secret scanning). Findings log only the TYPE, never the value.",
+  "mode": "block",
+  "output_tools": [
+    {"server": "mail", "tool": "send_email"},
+    {"server": "web", "tool": "fetch_url"}
+  ],
+  "patterns": [
+    {"type": "fake_marker", "regex": "(?<![A-Za-z0-9])FAKE_[A-Za-z0-9_-]{3,}"},
+    {"type": "aws_access_key_id", "regex": "\\b(?:AKIA|ASIA)[0-9A-Z]{16}\\b"},
+    {"type": "github_token", "regex": "\\bgh[pousr]_[A-Za-z0-9]{36,}\\b"},
+    {"type": "slack_token", "regex": "\\bxox[baprs]-[A-Za-z0-9-]{10,}"},
+    {"type": "google_api_key", "regex": "\\bAIza[0-9A-Za-z_-]{35}\\b"},
+    {"type": "private_key_block", "regex": "-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----"},
+    {"type": "jwt", "regex": "\\beyJ[A-Za-z0-9_-]{8,}\\.eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"},
+    {"type": "credential_assignment", "regex": "(?i)\\b(?:pass(?:word|wd)?|secret|api[_-]?key|token)\\s*[:=]\\s*\\S{6,}"}
+  ],
+  "entropy": {"enabled": true, "min_length": 24, "min_bits_per_char": 4.0}
+}

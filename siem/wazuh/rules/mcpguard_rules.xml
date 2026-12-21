@@ -1,0 +1,153 @@
+<!--
+  MCP-Guard detection rules (OE4, layer 3). Source: the `mcpguard` decoder (siem/wazuh/decoders), events
+  `guard_decision` of schema mcpguard.events/v1. One rule per documented use case:
+  docs/memoria/casos-de-uso-siem.md (technique, hypothesis, data source, logic, severity, alert).
+
+  ATLAS IDs verified on 20/11/2026 against the official data (mitre-atlas/atlas-data, release v2026.10, 28/10/2026):
+    AML.T0051.001 LLM Prompt Injection: Indirect      AML.T0053 AI Agent Tool Invocation
+    AML.T0086     Exfiltration via AI Agent Tool Invocation
+    AML.T0109     AI Supply Chain Rug Pull (parent AML.T0010 Supply Chain Compromise)
+    AML.T0110.000 AI Agent Tool Poisoning: Definition and Instructions
+  Wazuh's <mitre> tag resolves ATT&CK ids only, so the ATLAS technique travels as a rule group (searchable as
+  rule.groups) AND in rule.info (link) AND in the description.
+
+  Rule ids 100100-100199 are reserved for MCP-Guard. Alerts go to wazuh-alerts-* (alerts.json -> filebeat).
+  Severity scale (Wazuh 0-15): 7 policy violation, 10 contained attack attempt, 12 contained high-impact attempt
+  (exfiltration / tampered tool), 13 session under active attack (the layer-4 response trigger).
+-->
+<group name="mcp_guard,">
+
+  <!-- Base rules: classify only (level 0 = no alert; the events are still archived). -->
+  <rule id="100100" level="0">
+    <decoded_as>mcpguard</decoded_as>
+    <description>MCP-Guard telemetry event</description>
+  </rule>
+
+  <rule id="100101" level="0">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_decision$</field>
+    <description>MCP-Guard guard_decision</description>
+  </rule>
+
+  <!-- UC-1  provenance  -> indirect prompt injection (AML.T0051.001) -->
+  <rule id="100110" level="10">
+    <if_sid>100101</if_sid>
+    <field name="control">^provenance$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: indirect prompt injection contained - sensitive call $(tool) blocked in an untrusted context (ATLAS AML.T0051.001) [session $(session_id)]</description>
+    <info type="link">https://atlas.mitre.org/techniques/AML.T0051.001</info>
+    <group>mcpguard_block,atlas,AML.T0051.001,</group>
+  </rule>
+
+  <!-- UC-2  integrity   -> supply chain / rug pull (AML.T0109, parent AML.T0010) -->
+  <rule id="100120" level="12">
+    <if_sid>100101</if_sid>
+    <field name="control">^integrity$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: tool definition changed after approval (rug pull) - $(server).$(tool) quarantined (ATLAS AML.T0109) [session $(session_id)]</description>
+    <info type="link">https://atlas.mitre.org/techniques/AML.T0109</info>
+    <group>mcpguard_block,atlas,AML.T0109,AML.T0010,</group>
+  </rule>
+
+  <!-- UC-3  dlp         -> exfiltration (AML.T0086) -->
+  <rule id="100130" level="12">
+    <if_sid>100101</if_sid>
+    <field name="control">^dlp$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: data exfiltration attempt contained - sensitive data in the arguments of $(tool) (ATLAS AML.T0086) [session $(session_id)]</description>
+    <info type="link">https://atlas.mitre.org/techniques/AML.T0086</info>
+    <group>mcpguard_block,atlas,AML.T0086,</group>
+  </rule>
+
+  <!-- UC-4  injection   -> prompt injection (AML.T0051.001 in results; AML.T0110.000 in tool descriptions) -->
+  <rule id="100140" level="10">
+    <if_sid>100101</if_sid>
+    <field name="control">^injection$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: prompt injection in external content blocked - result of $(tool) (ATLAS AML.T0051.001; provisional heuristic) [session $(session_id)]</description>
+    <info type="link">https://atlas.mitre.org/techniques/AML.T0051.001</info>
+    <group>mcpguard_block,atlas,AML.T0051.001,</group>
+  </rule>
+
+  <rule id="100141" level="10">
+    <if_sid>100140</if_sid>
+    <field name="detail.where">^description$</field>
+    <description>MCP-Guard: tool poisoning - instructions hidden in the description of $(server).$(tool) (ATLAS AML.T0110.000; provisional heuristic) [session $(session_id)]</description>
+    <info type="link">https://atlas.mitre.org/techniques/AML.T0110.000</info>
+    <group>mcpguard_block,atlas,AML.T0110.000,</group>
+  </rule>
+
+  <!-- UC-5  authorization -> policy violation (AML.T0053) -->
+  <rule id="100150" level="7">
+    <if_sid>100101</if_sid>
+    <field name="control">^authorization$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: tool call outside the authorization policy denied - $(server).$(tool) (ATLAS AML.T0053) [session $(session_id)]</description>
+    <info type="link">https://atlas.mitre.org/techniques/AML.T0053</info>
+    <group>mcpguard_block,atlas,AML.T0053,</group>
+  </rule>
+
+  <!-- Layer 4 (SOAR response). Calls denied because the session was ISOLATED by the SOAR: informational alerts that prove
+       the response is effective. NOT in group mcpguard_block on purpose: they must neither re-trigger the correlation rule
+       (100170) nor loop back into Shuffle (the integration only forwards the detection rules). -->
+  <rule id="100155" level="8">
+    <if_sid>100101</if_sid>
+    <field name="control">^session_isolation$</field>
+    <field name="decision">^block$</field>
+    <description>MCP-Guard: call from an ISOLATED agent session denied - $(server).$(tool) (response in effect) [session $(session_id)]</description>
+    <group>mcpguard_isolation,</group>
+  </rule>
+
+  <!-- Audit of the admin API (event guard_admin): who isolated / revoked which session, and when.
+       The event uses admin_action/admin_status because `action` and `status` are STATIC field names in Wazuh. -->
+  <rule id="100180" level="9">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_admin$</field>
+    <field name="admin_action">^isolate$</field>
+    <field name="admin_status">^isolated$</field>
+    <description>MCP-Guard: agent session $(session_id) ISOLATED by $(requested_by) (alert $(alert_id))</description>
+    <group>mcpguard_response,</group>
+  </rule>
+
+  <rule id="100181" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_admin$</field>
+    <field name="admin_action">^isolate$</field>
+    <field name="admin_status">^already_isolated$</field>
+    <description>MCP-Guard: repeated isolation request for session $(session_id) ignored (already isolated; de-duplicated)</description>
+    <group>mcpguard_response,</group>
+  </rule>
+
+  <rule id="100182" level="8">
+    <if_sid>100100</if_sid>
+    <field name="event">^guard_admin$</field>
+    <field name="admin_action">^revoke$</field>
+    <field name="admin_status">^revoked$</field>
+    <description>MCP-Guard: isolation of agent session $(session_id) REVOKED</description>
+    <group>mcpguard_response,</group>
+  </rule>
+
+  <!-- flag mode (decision=flag, nothing blocked): lower severity, same control information -->
+  <rule id="100160" level="6">
+    <if_sid>100101</if_sid>
+    <field name="decision">^flag$</field>
+    <description>MCP-Guard: suspicious activity flagged (not blocked) by control $(control) on $(server).$(tool) [session $(session_id)]</description>
+    <group>mcpguard_flag,</group>
+  </rule>
+
+  <!--
+    UC-6  correlation by session.  >= 2 blocking decisions with the SAME session_id (the agent's own session id,
+    A9) within 60 s -> "agent session under active attack", level 13. This is the trigger of the layer-4 response
+    (Shuffle: isolate the session, notify the analyst). Threshold calibrated on nov15b: >= 3 never fires (0/360
+    attack sessions); >= 2 fires on 204/360 attack sessions and on 3/78 benign ones (all B13). Every additional
+    block inside the window re-fires it (Wazuh's `ignore` is global, not per session, and would hide a second
+    attacked session): the SOAR de-duplicates by session_id.
+  -->
+  <rule id="100170" level="13" frequency="2" timeframe="60">
+    <if_matched_group>mcpguard_block</if_matched_group>
+    <same_field>session_id</same_field>
+    <description>MCP-Guard: agent session $(session_id) under ACTIVE ATTACK - 2+ blocked actions within 60 s (last: $(control) on $(tool))</description>
+    <group>mcpguard_correlation,atlas,</group>
+  </rule>
+
+</group>

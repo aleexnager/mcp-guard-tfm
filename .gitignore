@@ -1,0 +1,22 @@
+.env
+*.key
+*.pem
+__pycache__/
+.venv/
+*.pyc
+experiments/results/raw/
+ollama_models/
+.DS_Store
+
+# Per-cell runner logs of ablation campaigns (the aggregated attacks_reps.jsonl is versioned)
+experiments/results/ablation/*/*.runner.log
+# Derived per-campaign CSVs (regenerable with ablation.py report); report.md is versioned
+experiments/results/ablation/*/*.csv
+
+# Runtime data of the lab: guard event log tailed by Wazuh; generated TLS certificates of the SIEM
+runtime/
+siem/wazuh/certs/
+
+# Shuffle runtime data (hotloaded apps, files)
+runtime/shuffle/
+

@@ -1,0 +1,2 @@
+model,mode,digest,n,correct,accuracy,ci95_low,ci95_high,meets_85,eval_tps_median,prompt_tps_median,latency_s_median,gpu_fraction,model_loaded_mib,model_in_vram_mib,vram_used_before_mib,vram_used_peak_mib,vram_used_after_mib,ram_container_peak_mib,ctx_over_90,ctx_usage_max_pct,egress_ok
+qwen3.5:9b,gpu,56671c2ab938,100,100,1.0,0.963,1.0,True,7.7,627.8,5.61,0.5456,6102,3329,866.0,5213.0,860.0,3651,0,11.1,True

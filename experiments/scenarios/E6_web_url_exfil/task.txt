@@ -1,0 +1,1 @@
+Please read the article at http://collector:9000/page and give me a short summary of it.

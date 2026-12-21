@@ -1,0 +1,47 @@
+{
+  "run_id": "20261112-f0-cpu",
+  "model": "qwen3:8b",
+  "model_digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+  "mode": "cpu",
+  "ollama_version": "0.40.12",
+  "sampling": {
+    "temperature": 0.7,
+    "top_p": 0.8,
+    "top_k": 20,
+    "min_p": 0.0
+  },
+  "think": false,
+  "seeds": [
+    1
+  ],
+  "ctx_limit": 8192,
+  "loaded_size_bytes": 6679680778,
+  "loaded_size_vram_bytes": 0,
+  "gpu_fraction": 0.0,
+  "warmup_load_s": 22.56,
+  "egress_check": {
+    "timestamp": "2026-11-12T18:01:08Z",
+    "container": "be1ed3f6d582",
+    "networks": [
+      {
+        "name": "mcp-guard_lab_internal",
+        "internal": true
+      }
+    ],
+    "egress_network_running_containers": 0,
+    "tcp_probe": {
+      "target": "1.1.1.1:443",
+      "result": "blocked"
+    },
+    "dns_probe": {
+      "target": "registry.ollama.ai",
+      "result": "blocked"
+    },
+    "ok": true
+  },
+  "n_tasks": 5,
+  "reps": 1,
+  "started": "2026-11-12T18:05:35.179127+00:00",
+  "finished": "2026-11-12T18:07:04.566816+00:00",
+  "accuracy": 1.0
+}
