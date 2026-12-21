@@ -1,0 +1,5 @@
+# Hallazgos de gitleaks revisados a mano (ADR-022); huellas en modo directorio (escaneo de la rama, sin historial).
+# soar/compose.yaml: healthcheck de OpenSearch; el usuario es una referencia a variable de entorno, no una credencial.
+/repo/soar/compose.yaml:curl-auth-user:36
+# mcp_guard/tests/test_dlp.py: cadena aleatoria de alta entropía usada como fixture de la prueba del DLP (ADR-016).
+/repo/mcp_guard/tests/test_dlp.py:generic-api-key:106
