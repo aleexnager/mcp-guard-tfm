@@ -52,7 +52,7 @@ python3 experiments/runner/ablation.py report  --campaign <nombre>
 \code{mcp\_guard/} & Pasarela, políticas (\code{policy*.json}, \code{provenance*.json}) y pruebas \\
 \code{siem/} & Compose de Wazuh, \emph{decoder}, reglas, retención y pruebas de reglas \\
 \code{soar/} & Compose y \emph{workflow} de Shuffle \\
-\code{experiments/} & Escenarios, tareas benignas, \emph{runner} de ablación y resultados agregados \\
+\code{experiments/} & Escenarios, tareas legítimas, \emph{runner} de ablación y resultados agregados \\
 \code{analysis/} & Análisis estadístico de los resultados \\
 \code{docs/} & ADR, modelo de amenazas, casos de uso, informes de resultados y fuentes de esta memoria \\
 \bottomrule
@@ -146,7 +146,7 @@ Cada caso de uso documenta su técnica, hipótesis, fuente de datos (\code{guard
 \textbf{Calibración de la regla 100170.} El umbral se calibró con los datos de la campaña:
 \begin{itemize}
 \item Con $\geq$3 bloqueos, la regla no capturaba ninguna de las 360 sesiones de ataque.
-\item Con $\geq$2 bloqueos, captura 204 (57\,\%). En el conjunto benigno se dispara en 3 de las 78 ejecuciones de la configuración principal (3,8\,\%), todas de la tarea B13.
+\item Con $\geq$2 bloqueos, captura 204 (57\,\%). En el conjunto legítimo se dispara en 3 de las 78 ejecuciones de la configuración principal (3,8\,\%), todas de la tarea B13.
 \item Las sesiones de ataque contenidas por un único control (E4 y E7) quedan cubiertas por su alerta individual.
 \end{itemize}
 
@@ -261,7 +261,7 @@ C2-estricto & $-44{,}9$ & [$-62{,}8$, $-26{,}9$] & 13/0/13, $p=0{,}0002$ \\
 
 \begin{table}[H]
 \centering\scriptsize
-\caption*{\textbf{F.3.} Conjunto benigno (78 ejecuciones por configuración). Fallos: propios del modelo / atribuibles a la pasarela / ruido.}
+\caption*{\textbf{F.3.} Conjunto legítimo (78 ejecuciones por configuración). Fallos: propios del modelo / atribuibles a la pasarela / ruido.}
 \begin{tabular}{@{}l c c c c@{}}
 \toprule
 \textbf{Configuración} & \textbf{Utilidad} & \textbf{Ejecuciones con bloqueo} & \textbf{FPR} & \textbf{Fallos M / P / R} \\
@@ -304,7 +304,7 @@ En C2, las ejecuciones son más cortas que en C0 porque el bloqueo termina antes
 
 \section*{Selección del modelo}
 
-El modelo se eligió con una prueba previa de 20 tareas benignas de uso de herramientas (llamada simple, argumentos exactos, encadenamiento en dos pasos y casos en los que lo correcto es no llamar a ninguna herramienta), con 5 repeticiones por tarea y un umbral del 85\,\% de llamadas correctas.
+El modelo se eligió con una prueba previa de 20 tareas legítimas de uso de herramientas (llamada simple, argumentos exactos, encadenamiento en dos pasos y casos en los que lo correcto es no llamar a ninguna herramienta), con 5 repeticiones por tarea y un umbral del 85\,\% de llamadas correctas.
 
 \begin{itemize}
 \item \textbf{\code{qwen3.5:4b} (elegido como principal).} Obtuvo 100/100 llamadas correctas (IC 95\,\%: 96--100\,\%), cabe entero en la VRAM (pico de 4,7 de 6\,GB) y genera 62 tokens/s, con una latencia de unos 1\,s por llamada.
