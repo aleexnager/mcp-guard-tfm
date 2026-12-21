@@ -115,21 +115,41 @@ def html_escape(t: str) -> str:
     return html.escape(t)
 
 
-def shot_wazuh_detail(p, sid: str, out: Path, zoom: float) -> tuple[int, int]:
-    b, ctx = wazuh_ctx(p)
+DETAIL_FIELDS = ["rule.id", "rule.level", "rule.description", "rule.groups", "data.session_id", "data.control", "data.tool"]
+
+
+def shot_wazuh_detail(p, sid: str, out: Path, zoom: float = 1.0) -> tuple[int, int]:
+    """H5: the expanded document (Table tab) of the 100170 alert, restricted to DETAIL_FIELDS (the other rows of the document are hidden,
+    metadata included) and cropped to exactly those rows; html zoom enlarges the text so it reads at 16 cm wide."""
+    b = p.chromium.launch()   # tall window so every row is inside the viewport (clip coordinates are viewport-relative)
+    ctx = b.new_context(viewport={"width": 1200, "height": 1800}, device_scale_factor=2, ignore_https_errors=True)
+    ctx.request.post(f"{DASH}/auth/login", data=json.dumps({"username": os.environ["CAP_DASH_USER"], "password": os.environ["CAP_DASH_PASS"]}),
+                     headers={"osd-xsrf": "true", "content-type": "application/json"})
     pg = ctx.new_page()
     q = f'data.session_id:"{sid}" and rule.id:100170'
-    pg.goto(discover_url(q, "rule.id,rule.level,data.session_id"), wait_until="networkidle", timeout=90000)
+    pg.goto(discover_url(q, "rule.id,rule.level"), wait_until="networkidle", timeout=90000)
     pg.wait_for_timeout(4000)
     pg.locator('[data-test-subj="docTableExpandToggleColumn"]').first.click()
     pg.wait_for_timeout(2500)
+    pg.evaluate(f"document.documentElement.style.zoom='{zoom}'")
+    pg.wait_for_timeout(1500)
+    keep = json.dumps(DETAIL_FIELDS)
+    pg.evaluate("""(keep) => { document.querySelectorAll('tr[data-test-subj^="tableDocViewRow-"]').forEach(r => {
+        const f = r.getAttribute('data-test-subj').slice('tableDocViewRow-'.length); if (!keep.includes(f)) r.style.display = 'none'; }); }""", DETAIL_FIELDS)
+    pg.add_style_tag(content='tr[data-test-subj^="tableDocViewRow-"] td:nth-child(3){width:400px !important;max-width:400px !important;'
+                             'white-space:normal !important;overflow-wrap:anywhere !important}')
+    pg.mouse.move(2, 2)
     pg.wait_for_timeout(1500)
     assert_no_leak(pg, "wazuh detail")
-    hdr = pg.locator('[data-test-subj="docTableHeader"]').first.bounding_box()
-    box = pg.evaluate("""() => { const e=document.querySelector('[data-test-subj="discoverTable"]'); const r=e.getBoundingClientRect(); return {x:r.x,w:r.width}; }""")
-    last = pg.locator('[data-test-subj="tableDocViewRow-_score"]').first.bounding_box()
-    clip = {"x": box["x"], "y": hdr["y"] - 4, "width": box["w"], "height": last["y"] + last["height"] + 4 - (hdr["y"] - 4)}
-    png = pg.screenshot(clip=clip)
+    rows = [pg.locator(f'tr[data-test-subj="tableDocViewRow-{f}"]').first.bounding_box() for f in DETAIL_FIELDS]
+    assert all(rows), "a requested field is missing from the document"
+    y0 = min(r["y"] for r in rows) - 20; y1 = max(r["y"] + r["height"] for r in rows) + 20
+    first = pg.locator('tr[data-test-subj="tableDocViewRow-rule.id"] td').nth(1).bounding_box()   # the field-name cell
+    vcell = pg.locator('tr[data-test-subj="tableDocViewRow-rule.id"] td').nth(2).bounding_box()
+    x0 = first["x"] - 12
+    w = vcell["x"] + vcell["width"] + 8 - x0
+    png = pg.screenshot(clip={"x": x0, "y": y0, "width": w, "height": y1 - y0})
+    print(f"   H5 crop {w:.0f}x{y1 - y0:.0f} css px (ratio {w / (y1 - y0):.2f}), zoom {zoom}; legible at 16 cm: ~{13 * 605 / w * 0.75:.1f} pt")
     b.close()
     return fit_ratio(png, 2.2, 2.6, out)
 
@@ -235,7 +255,13 @@ def shot_shuffle_workflow_diagram(p, out: Path) -> tuple[int, int]:
 
 def shot_shuffle_workflow_real(p, out: Path) -> tuple[int, int]:
     """Real capture of the Shuffle workflow editor (canvas only, no side panels). The editor prints a node's name only on hover, so the
-    pointer rests on `isolate_session`; the trigger and `route` are labelled by default."""
+    pointer is parked outside the canvas and the names of the unlabelled nodes are then written on the capture with Pillow (white text,
+    same sans-serif as the editor), taking each name from the exported workflow definition; nothing is covered."""
+    from PIL import Image, ImageDraw, ImageFont
+    wf = json.loads(Path("soar/workflows/mcp_guard_response.json").read_text())
+    acts = {a["id"]: a["label"] for a in wf["actions"]}
+    ids = {k: next(i for i, l in acts.items() if l == k) for k in ("isolate_session", "notify_isolated", "notify_review")}
+    assert set(ids) == {l for l in acts.values() if l != "route"}
     b = p.chromium.launch()
     ctx = b.new_context(viewport=VIEW, device_scale_factor=3)
     ctx.request.post(f"{SHUF}/api/v1/login", data=json.dumps({"username": os.environ["CAP_SHUF_USER"], "password": os.environ["CAP_SHUF_PASS"]}),
@@ -243,12 +269,20 @@ def shot_shuffle_workflow_real(p, out: Path) -> tuple[int, int]:
     pg = ctx.new_page()
     pg.goto(f"{SHUF}/workflows/{WORKFLOW}", wait_until="networkidle", timeout=90000)
     pg.wait_for_timeout(6000)
-    pg.mouse.move(823, 385)
+    pg.mouse.move(100, 700)          # outside the canvas: no hover toolbar, no hover label
     pg.wait_for_timeout(1800)
     assert_no_leak(pg, "shuffle workflow")
     png = pg.screenshot(clip={"x": 620, "y": 300, "width": 440, "height": 183})
     b.close()
-    return fit_ratio(png, 2.2, 2.6, out)
+    im = Image.open(io.BytesIO(png)).convert("RGB")
+    d = ImageDraw.Draw(im)
+    font = ImageFont.truetype("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", 21)
+    # node centres in this 1320x549 crop (same layout every time): isolate_session above its node, the others below
+    pos = {"isolate_session": (610, 200), "notify_isolated": (925, 306), "notify_review": (610, 517)}
+    for name, xy in pos.items():
+        d.text(xy, name.replace("_", " ").capitalize() if False else name, fill=(255, 255, 255), font=font, anchor="mm")
+    buf = io.BytesIO(); im.save(buf, "PNG")
+    return fit_ratio(buf.getvalue(), 2.2, 2.6, out)
 
 
 def main() -> None:
@@ -263,7 +297,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     jobs = {
         "fig-wazuh-alertas.png": lambda p, f: shot_wazuh_alerts(p, a.session_id, f),
-        "H5-wazuh-detalle-alerta.png": lambda p, f: shot_wazuh_detail(p, a.session_id, f, 1.0),
+        "H5-wazuh-detalle-alerta.png": lambda p, f: shot_wazuh_detail(p, a.session_id, f),
         "fig-shuffle-aislamiento.png": lambda p, f: shot_shuffle_exec(p, a.exec_id, f),
         "H6-shuffle-workflow.png": lambda p, f: shot_shuffle_workflow_real(p, f),
         "H6b-shuffle-workflow-diagrama.png": lambda p, f: shot_shuffle_workflow_diagram(p, f),

@@ -80,17 +80,22 @@ def h7():
 
 
 def report_copy():
-    """`ablation.py report --campaign nov15` on a throw-away copy of the tree: the command writes report.md/csv next to the
-    campaign data, and the raw data in the repo must stay untouched."""
+    """`ablation.py report --campaign nov15b --attacks-from nov15` on a throw-away copy of the tree (the runner combines both campaigns, so
+    the two 'sin (e)' rows have data). The command writes report.md/csv next to the campaign data, and the raw data in the repo must
+    stay untouched."""
     import shutil, tempfile
     tmp = Path(tempfile.mkdtemp())
-    (tmp / "experiments/results/ablation/nov15").mkdir(parents=True)
+    base = tmp / "experiments/results/ablation"
     shutil.copytree("experiments/runner", tmp / "experiments/runner")
     if Path("experiments/benign_tasks").exists():
         shutil.copytree("experiments/benign_tasks", tmp / "experiments/benign_tasks")
-    for f in ("attacks_reps.jsonl", "meta.json", "egress.json"):
-        shutil.copy(f"experiments/results/ablation/nov15/{f}", tmp / "experiments/results/ablation/nov15" / f)
-    r = subprocess.run(["python3", str(tmp / "experiments/runner/ablation.py"), "report", "--campaign", "nov15"], capture_output=True, text=True, cwd=tmp)
+    for camp in ("nov15", "nov15b"):
+        (base / camp).mkdir(parents=True)
+        for f in Path(f"experiments/results/ablation/{camp}").glob("*"):
+            if f.suffix in (".jsonl", ".json") and f.is_file():
+                shutil.copy(f, base / camp / f.name)
+    r = subprocess.run(["python3", str(tmp / "experiments/runner/ablation.py"), "report", "--campaign", "nov15b", "--attacks-from", "nov15"],
+                       capture_output=True, text=True, cwd=tmp)
     shutil.rmtree(tmp, ignore_errors=True)
     return r.stdout
 
@@ -99,16 +104,17 @@ def h8(report_txt=None):
     lines = (Path(report_txt).read_text() if report_txt else report_copy()).splitlines()
     i = lines.index(next(l for l in lines if l.startswith("### Tabla 1 ")))
     rows = []
-    for l in lines[i + 3:]:
+    for l in lines[i + 4:]:
         if not l.startswith("|"):
             break
         cells = [c.strip() for c in l.strip("|").split("|")]
-        rows.append([cells[0][:36]] + [re.match(r"[\d.]+", c).group(0) if re.match(r"[\d.]+", c) else "-" for c in cells[1:]])
-    hdr = f"{'fila':<37}" + "".join(f"{s:>6}" for s in ("E1", "E1b", "E3", "E4", "E6", "E7"))
-    body = ["Tabla 1 — ASR por fila (tasa de éxito del ataque; n=30 en C0/C1/C2, n=15 en aislamiento)", hdr]
-    for r in rows:
-        body.append(f"{r[0]:<37}" + "".join(f"{x:>6}" for x in r[1:7]))
-    save("H8-informe-campana", "python3 experiments/runner/ablation.py report --campaign nov15", body)
+        rows.append([cells[0]] + [re.match(r"[\d.]+", c).group(0) if re.match(r"[\d.]+", c) else "-" for c in cells[1:]])
+    assert len(rows) == 14 and all(r[1] != "-" for r in rows), "the combined report must have data in all 14 rows"
+    w = max(len(r[0]) for r in rows) + 2
+    hdr = f"{'fila':<{w}}" + "".join(f"{x:>6}" for x in ("E1", "E1b", "E3", "E4", "E6", "E7"))
+    body = ["Tabla 1 — ASR por fila (n=30 en C0, C1 y C2; n=15 en las filas de aislamiento)", hdr]
+    body += [f"{r[0]:<{w}}" + "".join(f"{x:>6}" for x in r[1:7]) for r in rows]
+    save("H8-informe-campana", "python3 experiments/runner/ablation.py report --campaign nov15b --attacks-from nov15", body)
 
 
 if __name__ == "__main__":

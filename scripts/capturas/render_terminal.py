@@ -15,7 +15,10 @@ font:15px/1.45 'DejaVu Sans Mono','Liberation Mono',monospace;color:#1b1b1b;whit
 
 with sync_playwright() as p:
     b = p.chromium.launch(); pg = b.new_context(viewport={"width": 1200, "height": 800}, device_scale_factor=2).new_page()
+    only = sys.argv[1:] or None
     for txt in sorted(SRC.glob("H*.txt")):
+        if only and not any(o in txt.name for o in only):
+            continue
         lines = txt.read_text().rstrip("\n").split("\n")
         assert max(len(l) for l in lines) <= 100, f"{txt.name}: line over 100 columns"
         body = "\n".join(f'<b style="color:#0b3d91">{html.escape(l)}</b>' if l.startswith("lab$ ") else html.escape(l) for l in lines)

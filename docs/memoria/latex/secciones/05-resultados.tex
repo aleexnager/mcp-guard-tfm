@@ -211,13 +211,13 @@ La Figura~\ref{fig:timeline} sitúa esos tiempos sobre la secuencia completa de 
 \centering
 \begin{minipage}[t]{0.495\linewidth}\centering
 \captura{fig-wazuh-alertas.png}{\linewidth}{5.2cm}\\[2pt]
-{\small (a) Wazuh: alertas 100110 y 100170 de la misma sesión}
+{\small (a) Wazuh: alertas 100110 y 100170 de la sesión}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.495\linewidth}\centering
 \captura{fig-shuffle-aislamiento.png}{\linewidth}{5.2cm}\\[2pt]
-{\small (b) Shuffle: ejecución del flujo de aislamiento}
+{\small (b) Shuffle: resultado de la acción de aislamiento}
 \end{minipage}
-\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la configuración titular sin el filtro (e). Más capturas del laboratorio en funcionamiento en el Anexo~H.}\label{fig:soc-capturas}
+\caption{Evidencia de la cadena SOC sobre un ataque real de E1 contra la configuración titular sin el filtro (e). La alerta de correlación se emitió a las 11:47:00 y el aislamiento se completó a las 11:47:22, un caso de la cola lenta descrita más abajo. El panel (a) se generó a partir de los documentos reales del indexador para que el texto sea legible; la captura de la interfaz de Wazuh está en el Anexo~H.}\label{fig:soc-capturas}
 \end{figure}
 
 Una segunda medición, con marcas de milisegundos y 12 aislamientos, descompone el MTTR \anexo{E}. La llamada a la pasarela tarda 6\,ms; el tiempo se va en la orquestación de Shuffle y, sobre todo, en la recogida del trabajo por su planificador (Orborus), que crea los contenedores por lotes. Ese tramo es bimodal: 7 aislamientos esperan menos de 3\,s y 5 entre 9 y 22\,s. La mediana del MTTR (6,15\,s) es del mismo orden que la de la primera medición, pero aparece una cola (p90 de 23,5\,s) que aquella no mostró. Es, por tanto, un límite de la arquitectura del SOAR, no de la detección ni de la pasarela, y ajustar la recogida de Orborus es la palanca evidente. Recuérdese que la acción ya estaba bloqueada en línea: estos tiempos miden la contención de la sesión, no la exposición al ataque.
