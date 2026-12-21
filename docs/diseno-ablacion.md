@@ -1,6 +1,6 @@
 # Diseño de la campaña de ablación (F2) — aprobado con ajustes (15/11/2026)
 
-**Estado:** diseño aprobado por el alumno con cuatro ajustes (incorporados abajo); runner validado con humos de 1 repetición;
+**Estado:** diseño aprobado con cuatro ajustes (incorporados abajo); runner validado con humos de 1 repetición;
 **la campaña NO se ha ejecutado**. Orquestador: `experiments/runner/ablation.py` · filas: `experiments/runner/configs.json` ·
 conjunto benigno: `experiments/benign_tasks/`.
 

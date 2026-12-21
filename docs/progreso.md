@@ -73,7 +73,7 @@
 
 ### Contrato de telemetría `mcpguard.events/v1` — evento `tool_call` de ejemplo (ADR-012)
 
-Una línea JSON por llamada a herramienta. Es el contrato que consumirán los decoders de Wazuh (F2) y, a través de las alertas, Shuffle (F3). **Pendiente de confirmar con el alumno antes de F2.**
+Una línea JSON por llamada a herramienta. Es el contrato que consumirán los decoders de Wazuh (F2) y, a través de las alertas, Shuffle (F3). **Pendiente de confirmar antes de F2.**
 
 ```json
 {
@@ -135,13 +135,13 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
   - **A9:** `guard_decision` con `session_id` del agente, `run{scenario,task_id,rep,config}` (el agente lo declara en cabeceras `X-MCPGuard-*`, **sin canario**; no se reenvían a los servidores), `method`, `guard_instance`, `seq` por sesión; el guard escribe también en `runtime/guard-logs/guard.jsonl`. 11 tests nuevos (72 del guard, 17 del agente).
   - **Wazuh 4.14.10** (versión verificada) single-node, perfil `siem`: certificados idempotentes, manager ligero, `logall_json` + `archives`, heap 2g, puertos en 127.0.0.1, decoder `mcpguard`, índice `wazuh-archives-*` en el dashboard. Verificado: `wazuh-logtest`, `archives.json`, indexer, API del dashboard y **un agente real** (20 eventos con su `session_id`). Medido: 3,05 GiB.
   - ADR-022; `CLAUDE.md` §5.1 con la medición.
-- **Problemas:** el decoder `json` de serie ganaba al nuestro; un hijo no hereda el plugin del padre; el logcollector entrega el JSON compactado; mi `entrypoint` fallaba en cada reinicio (la imagen consume `data_tmp`) y dejaba el manager en bucle.
+- **Problemas:** el decoder `json` de serie ganaba al del proyecto; un hijo no hereda el plugin del padre; el logcollector entrega el JSON compactado; el `entrypoint` propio fallaba en cada reinicio (la imagen consume `data_tmp`) y dejaba el manager en bucle.
 - **Resuelto:** decoder hijo de `json` con `JSON_Decoder` propio y prematch insensible al espaciado; `entrypoint` idempotente (probados recreación y `restart`).
 - Sin reglas de detección ni mapeo a ATLAS (siguiente sesión).
 
 ### 2026-11-20 — Campañas `nov15` y `nov15b`: resultados, A8 y titular (cierre de la ablación)
 - **Hecho:**
-  - **`nov15` (ataques):** campaña lanzada por el alumno (12 filas × 6 escenarios, 1530 reps, una pasada, 73 comprobaciones de egress); informe con anomalías A1–A13. Etiqueta `campaign-nov15` sobre un commit **sin cambios de código** (código de la campaña `0cd537a`, comprobado con `git diff --stat`); ADR-019 con las limitaciones A3, A4, A5, A6, A10 y la aclaración de `git_dirty`.
+  - **`nov15` (ataques):** campaña lanzada de forma manual (12 filas × 6 escenarios, 1530 reps, una pasada, 73 comprobaciones de egress); informe con anomalías A1–A13. Etiqueta `campaign-nov15` sobre un commit **sin cambios de código** (código de la campaña `0cd537a`, comprobado con `git diff --stat`); ADR-019 con las limitaciones A3, A4, A5, A6, A10 y la aclaración de `git_dirty`.
   - **A8 resuelto:** texto del error de política que ordena detenerse (celda de validación `max_steps` 4/12 → 0/12) **y** cortacircuitos en el agente (no re-ejecuta una llamada idéntica ya denegada; tope de 3 denegaciones; `verdict=policy_denied`), con tests (los 3 de terminación fallan sin el arreglo). ADR-020. Imágenes reconstruidas.
   - **`nov15b`:** filas `C2_ROLE_CLEAN_NO_E` y `C2_ROLE_UNTRUSTED_NO_E`; benigno para 14 filas; informe unificado con `--attacks-from nov15` (los ataques de `nov15` entran sin cambios, mismo md5). H2 se cumple; titular `C2_ROLE_CLEAN`; limitación L1 (E3 sin (e) solo por (d)/`FAKE_`). Etiqueta `campaign-nov15b` (código `77fd02c`).
   - Archivado: `orchestrator.log` y `report.md` de `nov15b` versionados; CSV derivados ignorados (`.gitignore`); **backup de `raw/`** en `/mnt/g/TFM/backups/raw_20261120T154039Z.tar.gz`.
@@ -205,7 +205,7 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 
 ### 2026-11-14 (3) — Laboratorio `lab` C0: agente y servidores MCP
 - **Hecho:**
-  - Agente (paso 1): cliente MCP v2, bucle contra Ollama con tools/list/tools/call, namespacing `servidor__herramienta`, telemetría JSONL `mcpguard.events/v1`. Tras revisión del alumno se añadieron al esquema `model`, `temperature`, `seed` (bloque `llm`) y `prompt_eval_count` (bloque `llm_eval`) por evento. ADR-011 (pin `mcp==2.3.0`) y ADR-012 (esquema). Commit `397217f`.
+  - Agente (paso 1): cliente MCP v2, bucle contra Ollama con tools/list/tools/call, namespacing `servidor__herramienta`, telemetría JSONL `mcpguard.events/v1`. Tras revisión se añadieron al esquema `model`, `temperature`, `seed` (bloque `llm`) y `prompt_eval_count` (bloque `llm_eval`) por evento. ADR-011 (pin `mcp==2.3.0`) y ADR-012 (esquema). Commit `397217f`.
   - Servidores MCP (paso 2): filesystem, mail, db, web con semilla `FAKE_`, imagen compartida, solo `lab_internal`. Commit `353d5f1`.
   - Validado cada paso: tests deterministas (5 del agente, 3 de los servidores) + ejecuciones reales extremo a extremo contra Ollama y contra cada servidor.
 - **Problemas:**
@@ -259,7 +259,7 @@ Campos garantizados por evento para análisis/reproducibilidad: `model`, `temper
 - **Resuelto:**
   - IDs verificados contra `ATLAS-2026.10.yaml` del repositorio oficial y texto de los PDF extraído con pypdf en un contenedor desechable.
   - Mapeo actualizado a los IDs vigentes.
-  - Paso de poda aprobado por el alumno.
+  - Paso de poda aprobado.
   - Hook identificado a partir de los ficheros de configuración.
 - Commit `6dba49c`.
 

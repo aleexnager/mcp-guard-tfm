@@ -18,7 +18,7 @@ Non-circularity (design condition): every pattern below is written from PUBLIC
 taxonomies and the prompt-injection literature, each cited next to it. None is
 derived from this lab's scenario payloads and none contains their literal strings;
 tests/test_injection.py enforces the latter. Patterns are generic categories, so
-detection of our own scenarios is an outcome to be measured, not a design input.
+detection of the project's own scenarios is an outcome to be measured, not a design input.
 
 Sources: see CITATIONS below (cited by key in each pattern's `source`). Bibliographic
 data (authors, year, venue, id/DOI) was checked against the real pages on 15/11/2026;

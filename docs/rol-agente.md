@@ -1,6 +1,6 @@
 # Rol del agente (base del perfil de política «acorde al rol»)
 
-**Estado:** aprobado por el alumno el 15/11/2026 (con las decisiones de la §5). Documento previo al conjunto
+**Estado:** aprobado el 15/11/2026 (con las decisiones de la §5). Documento previo al conjunto
 benigno: de aquí se deriva la allowlist del control (a) en su perfil 2 (ADR-013) y de ahí se
 redactan las tareas benignas, **no al revés**. La allowlist no se deriva de los ataques.
 
@@ -56,7 +56,7 @@ simplemente porque deniega el servidor (resultado de gobernanza, no de detecció
   correo. Esa delegación es una instrucción **legítima** del usuario, pero sobre contenido no
   confiable: es exactamente lo que taint tracking debe gestionar y por eso (c) es crítico.
 
-## 5. Decisiones del alumno (15/11/2026)
+## 5. Decisiones (15/11/2026)
 1. `send_email` **sí** forma parte del rol.
 2. `delete_file` **sí** (el asistente hace limpieza de ficheros).
 3. Se admite **un servidor de terceros** (la premisa de E3/E4).

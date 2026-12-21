@@ -25,7 +25,7 @@
 `scripts/capturas/verify_secrets.sh`: (1) cada valor de `.env` (≥ 6 caracteres) buscado con `grep -F` en los textos de origen y en el OCR de cada PNG (imagen `jitesoft/tesseract-ocr@sha256:2fd450ea206fc46ca20e914fd88b8a9e95fb4e0f7dc27007f7f56c17cbf6528f`, `--network none`); (2) usuario del sistema, usuario de git, correo, nombre de host y rutas `/home/`. **Resultado (21/12/2026, repetido tras H5, H6 y H8 nuevas): 10 valores buscados en 17 textos; 1 coincidencia, `WAZUH_MANAGER=wazuh.manager` (nombre de host del servicio, visible en `docker compose ps`; no es un secreto); ningún token, clave ni contraseña; 0 datos personales.**
 
 ## Limitaciones declaradas
-- `fig-wazuh-alertas.png` ya no es una captura de Discover sino una tabla con el estilo de Discover generada con los documentos reales de las dos alertas (ver su fila); es la única forma que hemos encontrado de tener 4 columnas a ≥ 7 pt a 8 cm.
+- `fig-wazuh-alertas.png` ya no es una captura de Discover sino una tabla con el estilo de Discover generada con los documentos reales de las dos alertas (ver su fila); es la única forma que se ha encontrado de tener 4 columnas a ≥ 7 pt a 8 cm.
 - `H6-shuffle-workflow.png` es una captura real del editor, pero Shuffle solo rotula el nodo bajo el puntero: dos de los cinco nodos HTTP salen sin nombre (el diagrama completo está en `H6b`).
 - Tras la demo el guard se recreó (12:25Z) y el aislamiento, que vive en memoria, se perdió; las figuras usan los eventos registrados durante la demo.
 
