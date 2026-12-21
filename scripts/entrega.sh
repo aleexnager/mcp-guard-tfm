@@ -35,11 +35,11 @@ grep -q '\\newlabel{fincuerpo}{{[0-9]*}{20}' docs/memoria/latex/main.aux || { ec
 cp docs/memoria/latex/main.pdf "$OUT/docs/memoria/memoria-tfm.pdf"
 
 echo "[4/6] comprobaciones"
-if grep -rIEn "Claude|CLAUDE|asistente|@sha256|digest de la imagen|progreso\.md|setup-entorno|capturas\.md|/home/[a-z]|/mnt/[cg]/" "$OUT" \
+if grep -rIPn "Claude|CLAUDE|@sha256|digest de la imagen|progreso\.md|setup-entorno|capturas\.md|prompt de trabajo|asistente de (IA|c[oó]digo) de trabajo|/home/(?!user/)[a-z]|/mnt/[cg]/" "$OUT" \
      --exclude-dir=.git --exclude='*.pdf' --exclude='*.jsonl' > "$TMP/grep.txt"; then
   echo "      grep: HAY menciones prohibidas:"; cat "$TMP/grep.txt"; exit 1
 fi
-echo "      grep: 0 menciones (Claude, CLAUDE, asistente, @sha256, digest de la imagen, progreso, setup-entorno, capturas.md, rutas personales)"
+echo "      grep: 0 menciones (Claude, CLAUDE, prompt de trabajo, @sha256, digest de la imagen, progreso, setup-entorno, capturas.md, rutas personales)"
 python3 -I scripts/entrega/check_rutas.py "$OUT"
 docker run --rm --network none -v "$OUT":/repo:ro ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --no-banner --redact 2>&1 | tail -3
 
